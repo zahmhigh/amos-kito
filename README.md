@@ -181,7 +181,7 @@ An old WANTED poster: "Most wanted mosquitoes this week" or "of all time". The t
 
 At the bottom, **Privacy: what we keep** opens a short note: what is stored (a display name, a hashed key, scores, a hashed IP address for abuse checks), what isn't (no email, phone number or password), and how to ask for a name to be removed.
 
-> **To do:** put your contact email in the privacy note. In [`index.html`](index.html), search for `REPLACE-WITH-YOUR-EMAIL@example.com` (it appears twice: the link and its text) and replace both.
+Removal requests go to the contact email in the privacy note (in [`index.html`](index.html), inside `<section id="privacy">`).
 
 To remove a player who asks, delete their scores, then their name:
 
