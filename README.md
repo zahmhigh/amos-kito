@@ -104,6 +104,16 @@ The original Cloudflare address, https://amos-kito.banjezamai.workers.dev/, serv
 
 If the address ever changes, update all of those. Any static host works, since the site is just these files: Netlify, Vercel or GitHub Pages included.
 
+## Promo clip
+
+`tools/record-clip.js` films a ~23 s portrait clip (1080x1920) for WhatsApp Status, Reels and TikTok, with the game's sound. It opens the game with `?record=1`, which switches on a recording mode (`src/record.js`) with a fixed random seed and an autopilot. Nothing changes for real players. The clip goes to `tools/out/amos-kito-clip.mp4`. You need ffmpeg on your PATH and Microsoft Edge installed (set `REC_CHANNEL=chrome` to use Chrome instead).
+
+```powershell
+cd tools; npm install; node record-clip.js
+```
+
+`tools/` is kept off the live site by `.assetsignore`.
+
 ## Size
 
 A player downloads about 550 KB in total (code, art and voice lines), well under the 2 MB budget for loading quickly over mobile data.

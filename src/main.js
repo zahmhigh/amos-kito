@@ -5,9 +5,24 @@ import { Game } from './game.js';
 import { loadAssets } from './sprites.js';
 import { audio } from './audio.js';
 
+// Recording mode (?record=1, for making promo clips with tools/record-clip.js).
+// Off for real players: nothing below changes unless the address asks for it.
+const RECORD = new URLSearchParams(location.search).get('record') === '1';
+if (RECORD) {
+  // Fixed seed so every recorded run lays out the same obstacles and NEPA timings.
+  let s = 0x4a4d4f53;
+  Math.random = () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const game = new Game();
+if (RECORD) import('./record.js').then((m) => m.install({ game, audio, canvas }));
 
 // ---- Scaling: fit 360x640 into the window with bars, sharp on high-DPI ----
 let scale = 1;
@@ -81,12 +96,15 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---- Pause when hidden ----
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) game.onHidden();
-  audio.setHidden(document.hidden); // all sound stops while the tab is hidden
-});
-window.addEventListener('pagehide', () => game.onHidden());
-window.addEventListener('blur', () => game.onHidden());
+// (Not while recording: the recording browser may report itself hidden.)
+if (!RECORD) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) game.onHidden();
+    audio.setHidden(document.hidden); // all sound stops while the tab is hidden
+  });
+  window.addEventListener('pagehide', () => game.onHidden());
+  window.addEventListener('blur', () => game.onHidden());
+}
 
 // ---- Fixed-timestep loop ----
 let last = performance.now();
