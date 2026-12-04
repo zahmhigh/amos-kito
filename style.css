@@ -311,9 +311,11 @@ canvas {
 #board-backdrop {
   position: absolute;
   inset: 0;
+  z-index: 10;                      /* above the game over card and dazed Amos */
   background: rgba(0, 0, 0, 0.6);
 }
 #board {
+  z-index: 11;
   --poster: #ecd6a4;
   --poster-ink: #3b2412;
   --poster-soft: #6e4b2a;
@@ -533,6 +535,7 @@ canvas {
 /* Toast */
 #toast {
   position: absolute;
+  z-index: 12;                      /* over the leaderboard too */
   left: 50%;
   bottom: 18px;
   transform: translateX(-50%);
