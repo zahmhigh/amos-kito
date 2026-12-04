@@ -37,6 +37,61 @@
 </head>
 <body>
   <canvas id="game" aria-label="Amos Kito game. Tap, click or press Space to fly."></canvas>
+
+  <!-- Game over card and leaderboard, laid out in the game's 360x640 space (src/ui.js) -->
+  <div id="ui">
+    <button id="trophy" class="round-btn" data-ui hidden aria-label="Leaderboard">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3V3zm0 4H6v1a2 2 0 0 0 1 1.7V7zm10 0v2.7A2 2 0 0 0 18 8V7h-1z" fill="currentColor"/></svg>
+    </button>
+
+    <section id="over" class="card" data-ui hidden aria-live="polite">
+      <img class="dazed" src="assets/sprites/mosquito_dazed.webp" alt="" width="120" height="60">
+      <h2 class="headline">You no see road?!</h2>
+      <p class="line"></p>
+      <div class="score"><span class="num">0</span><span class="unit">Bites</span></div>
+      <p class="best"></p>
+
+      <div id="post" class="post" data-state="form">
+        <form id="post-form" class="when-form" autocomplete="off">
+          <label for="post-name">Put your name on the leaderboard</label>
+          <div class="field">
+            <input id="post-name" name="name" type="text" maxlength="16" placeholder="e.g. Ade from Yaba" enterkeyhint="send" autocapitalize="words" spellcheck="false">
+            <button id="post-btn" type="submit">Post score</button>
+          </div>
+          <p id="post-error" class="error" role="alert"></p>
+        </form>
+        <div class="when-status">
+          <p id="post-status" class="status"></p>
+          <p id="post-who" class="who"></p>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-primary" class="btn primary" data-act="again">Fly again</button>
+        <div class="row">
+          <button id="btn-secondary" class="btn secondary" data-act="share">Share score</button>
+          <button class="btn secondary" data-act="board">Leaderboard</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="board-backdrop" data-ui hidden></div>
+    <section id="board" class="card" data-ui hidden role="dialog" aria-labelledby="board-title">
+      <header>
+        <h2 id="board-title">Leaderboard</h2>
+        <button id="board-close" class="close" aria-label="Close">&times;</button>
+      </header>
+      <div class="tabs" role="tablist">
+        <button role="tab" data-period="week" aria-selected="true">This week</button>
+        <button role="tab" data-period="all" aria-selected="false">All time</button>
+      </div>
+      <ol id="board-list"></ol>
+      <div id="board-me" class="me pinned" hidden></div>
+      <p id="board-foot" class="foot"></p>
+    </section>
+
+    <div id="toast" role="status"></div>
+  </div>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

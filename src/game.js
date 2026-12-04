@@ -5,6 +5,7 @@ import { Mosquito } from './mosquito.js';
 import { Obstacles } from './obstacles.js';
 import { Nepa } from './nepa.js';
 import { audio } from './audio.js';
+import { online } from './online.js';
 import { ASSETS, drawAsset, drawThumb, boxesOverlap, hasImage } from './sprites.js';
 
 const W = CONFIG.WIDTH;
@@ -68,6 +69,7 @@ export class Game {
     this.state = 'title';
     this.lastLine = '';
     this.gameOverLine = '';
+    this.ui = null; // HTML game-over card and leaderboard (src/ui.js); none while recording
     this.resetRound();
   }
 
@@ -83,6 +85,24 @@ export class Game {
     this.sharePressed = false;
     this.toast = '';
     this.toastUntil = 0;
+    this.run = null; // promise of this round's server id, for the leaderboard
+  }
+
+  // Start the round: the first flap after the title or "tap to fly" screen.
+  startPlaying() {
+    this.state = 'playing';
+    if (this.ui) this.run = online.startRun();
+    this.flap();
+  }
+
+  // Back to "tap to fly" for a new round, from the game over screen.
+  restart() {
+    if (this.state !== 'gameover') return;
+    if (performance.now() - this.gameOverAt < CONFIG.RESTART_LOCK_MS) return;
+    audio.stopVoices(); // don't let a voice line run into the new round
+    if (this.ui) this.ui.hideGameOver();
+    this.resetRound();
+    this.state = 'ready';
   }
 
   // ---- Input ----
@@ -98,8 +118,8 @@ export class Game {
     switch (this.state) {
       case 'title':
       case 'ready':
-        this.state = 'playing';
-        this.flap();
+        if (this.ui && this.ui.blocking()) return; // leaderboard is open
+        this.startPlaying();
         break;
       case 'playing':
         this.flap();
@@ -110,18 +130,20 @@ export class Game {
         audio.resumeAll();
         break;
       case 'gameover':
+        if (this.ui) {
+          // The HTML card has its own buttons; a tap or Space elsewhere restarts.
+          if (!this.ui.blocking()) this.restart();
+          return;
+        }
         // Share fires on release (browsers only allow the share sheet from a
         // completed tap), so here the press is just held for release().
         if (inRect(x, y, SHARE_BTN)) {
           this.sharePressed = true;
           return;
         }
-        if (performance.now() - this.gameOverAt < CONFIG.RESTART_LOCK_MS) return;
         // The Restart button, or a tap anywhere else: restart only, never a flap.
         // The new round waits on the "ready" screen for its first flap.
-        audio.stopVoices(); // don't let a voice line run into the new round
-        this.resetRound();
-        this.state = 'ready';
+        this.restart();
         break;
       default:
         break; // dying: ignore
@@ -164,6 +186,7 @@ export class Game {
   }
 
   showToast(text) {
+    if (this.ui) { this.ui.toast(text, CONFIG.TOAST_MS); return; }
     this.toast = text;
     this.toastUntil = performance.now() + CONFIG.TOAST_MS;
   }
@@ -309,6 +332,15 @@ export class Game {
       this.best = this.score;
       this.newBest = true;
       saveBest(this.best);
+    }
+    if (this.ui) {
+      this.ui.showGameOver({
+        score: this.score,
+        best: this.best,
+        newBest: this.newBest,
+        line: this.gameOverLine,
+        run: this.run || Promise.resolve(null),
+      });
     }
   }
 
@@ -513,6 +545,7 @@ export class Game {
   drawGameOver(ctx) {
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(0, 0, W, H);
+    if (this.ui) return; // the HTML card (src/ui.js) draws the rest
     const dw = CONFIG.DAZED_GAMEOVER_W;
     const dh = ASSETS.mosquito_dazed.frameH * (dw / ASSETS.mosquito_dazed.frameW);
     drawAsset(ctx, 'mosquito_dazed', { x: (W - dw) / 2, y: 270 - 24 - dh, w: dw, h: dh });

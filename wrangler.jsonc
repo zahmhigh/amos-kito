@@ -1,0 +1,25 @@
+// Cloudflare Worker for amoskito.app: the static game plus the leaderboard API.
+// Files under /api/ go to worker/index.js; everything else is served as-is
+// from this folder (minus what .assetsignore lists).
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "amos-kito",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "routes": [{ "pattern": "amoskito.app", "custom_domain": true }],
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "amos-kito",
+      "database_id": "40f185a5-b40d-4920-8710-8842fbdc2cc7",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true }
+}

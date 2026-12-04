@@ -4,6 +4,7 @@ import { CONFIG } from './config.js';
 import { Game } from './game.js';
 import { loadAssets } from './sprites.js';
 import { audio } from './audio.js';
+import { Ui } from './ui.js';
 
 // Recording mode (?record=1, for making promo clips with tools/record-clip.js).
 // Off for real players: nothing below changes unless the address asks for it.
@@ -22,6 +23,10 @@ if (RECORD) {
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const game = new Game();
+// The HTML game-over card and leaderboard. Left out while recording, so the
+// clip keeps the canvas-drawn game over screen.
+const ui = RECORD ? null : new Ui(game);
+game.ui = ui;
 if (RECORD) import('./record.js').then((m) => m.install({ game, audio, canvas }));
 
 // ---- Scaling: fit 360x640 into the window with bars, sharp on high-DPI ----
@@ -39,6 +44,7 @@ function resize() {
   canvas.style.height = cssH + 'px';
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
+  if (ui) ui.fit(canvas, scale);
 }
 
 window.addEventListener('resize', resize);
@@ -54,9 +60,15 @@ function toLogical(clientX, clientY) {
   };
 }
 
+// Taps on the HTML layer (buttons, the name box, the leaderboard) belong to it.
+function onUi(e) {
+  return e.target instanceof Element && !!e.target.closest('[data-ui]');
+}
+
 // Pointer events cover touch, mouse and pen. Listen on the whole page so taps
 // on the letterbox bars still count.
 window.addEventListener('pointerdown', (e) => {
+  if (onUi(e)) return;
   if (e.button !== undefined && e.button > 0) return; // left click / touch only
   e.preventDefault();
   const p = toLogical(e.clientX, e.clientY);
@@ -66,6 +78,7 @@ window.addEventListener('pointerdown', (e) => {
 // Release: the Share button acts here, because the share sheet and clipboard
 // need a completed tap.
 window.addEventListener('pointerup', (e) => {
+  if (onUi(e)) return;
   const p = toLogical(e.clientX, e.clientY);
   game.release(p.x, p.y);
 });
@@ -73,13 +86,17 @@ window.addEventListener('pointercancel', () => game.release(-1, -1));
 
 // Block scrolling, pinch and double-tap zoom.
 for (const type of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'dblclick']) {
-  window.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  window.addEventListener(type, (e) => {
+    if (type !== 'gesturestart' && onUi(e)) return; // let the name box, buttons and list work
+    e.preventDefault();
+  }, { passive: false });
 }
 // Older iOS only unlocks audio from touchend, so try there too.
 window.addEventListener('touchend', () => audio.unlock(), { passive: true });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return; // typing a name
   if (e.code === 'Space' || e.key === ' ') {
     e.preventDefault();
     if (e.repeat) return; // holding Space never repeats
@@ -129,6 +146,7 @@ function frame(now) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   game.draw(ctx);
+  if (ui) ui.sync();
 
   requestAnimationFrame(frame);
 }

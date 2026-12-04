@@ -4,3 +4,6 @@ Thumbs.db
 BUILD_DOC.md
 tools/node_modules/
 tools/out/
+.wrangler/
+node_modules/
+.dev.vars

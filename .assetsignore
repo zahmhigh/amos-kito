@@ -4,3 +4,9 @@
 .claude
 README.md
 tools
+wrangler.jsonc
+worker
+migrations
+node_modules
+.wrangler
+.dev.vars

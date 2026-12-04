@@ -13,7 +13,8 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 - Hit the clothes, a bedpost, the coil or its smoke, or the floor, and Amos crashes.
 - **NEPA brings light.** Every so often the power comes back. The bulb flickers, someone shouts "Up NEPA!", the room lights up, the sleeper half-wakes and the fan blows gusts that push Amos up and down. Survive until the power cuts again ("NEPA Took Light!") for **+3 Bites**.
 - After your first 20 Bites, the game speeds up and the gaps narrow as your score climbs.
-- After a crash, tap **Fly again** to restart, or **Share score** to send your score to friends.
+- After a crash, tap **Fly again** to restart, or **Share score** to send your score to friends. When you beat your best, **Share my score** becomes the big button instead.
+- **Leaderboard.** Type a name on the game over screen to post your score. After that, every round posts itself. There are two boards: **This week** (starts over every Monday, 12am Lagos time) and **All time**. The trophy on the title screen opens them too.
 
 ### Keys
 
@@ -40,6 +41,18 @@ python -m http.server 8000
 
 Then open http://localhost:8000 (or the port `serve` shows). Use your browser's phone emulation to test the portrait layout.
 
+A plain static server runs the game but not the leaderboard (the game over card says it's offline). To run both, use Cloudflare's own dev server, which serves the game plus the API with a local copy of the database:
+
+```powershell
+npx wrangler d1 migrations apply amos-kito --local
+```
+
+```powershell
+npx wrangler dev
+```
+
+Then open http://localhost:8787.
+
 ## Project structure
 
 ```
@@ -54,6 +67,12 @@ src/
   sprites.js      asset table, loader, hitboxes, outlines, obstacle cropping
   audio.js        Web Audio: synthesised effects, recorded voice lines, mute
   config.js       every tunable number in one place
+  ui.js           HTML game over card (score, share, name, rank) and the leaderboard
+  online.js       talks to the leaderboard API; keeps the player's name and key
+worker/
+  index.js        Cloudflare Worker: the leaderboard API under /api/, static files otherwise
+migrations/       database tables (Cloudflare D1)
+wrangler.jsonc    Worker settings: name, domain, static files, database
 assets/
   sprites/        Amos's wing-flap strip and dazed still
   images/         room, sleeper, fan, obstacles, logo, link preview
@@ -93,7 +112,7 @@ The game shows every voice line as text too, so it stays clear with the sound of
 
 ## Deploying
 
-The game lives at **https://amoskito.app/**, hosted on Cloudflare and connected to this repository. Every push to `main` goes live automatically, usually within two minutes, sometimes up to about five. [`.assetsignore`](.assetsignore) keeps repo files such as this README off the public site.
+The game lives at **https://amoskito.app/**, hosted on Cloudflare and connected to this repository. Every push to `main` goes live automatically, usually within two minutes, sometimes up to about five. [`wrangler.jsonc`](wrangler.jsonc) tells Cloudflare what to deploy: the Worker, the `amoskito.app` domain, the static files and the database. [`.assetsignore`](.assetsignore) keeps repo files such as this README and the Worker's source off the public site.
 
 The original Cloudflare address, https://amos-kito.banjezamai.workers.dev/, serves the same build. Keep it switched on so links people shared before the move still open the game. Sharing from either address links to `amoskito.app`.
 
@@ -102,7 +121,7 @@ The original Cloudflare address, https://amos-kito.banjezamai.workers.dev/, serv
 - `SHARE_URL` in [`src/config.js`](src/config.js)
 - `canonical`, `og:url`, `og:image`, `og:image:secure_url` and `twitter:image` in [`index.html`](index.html)
 
-If the address ever changes, update all of those. Any static host works, since the site is just these files: Netlify, Vercel or GitHub Pages included.
+If the address ever changes, update all of those, and the `routes` entry in `wrangler.jsonc`. The game itself runs on any static host (Netlify, Vercel, GitHub Pages), but the leaderboard needs the Cloudflare Worker.
 
 ## Promo clip
 
@@ -113,6 +132,25 @@ cd tools; npm install; node record-clip.js
 ```
 
 `tools/` is kept off the live site by `.assetsignore`.
+
+## Leaderboard
+
+The leaderboard runs in the same Cloudflare Worker that serves the game ([`worker/index.js`](worker/index.js)), with a Cloudflare D1 database called `amos-kito` ([`wrangler.jsonc`](wrangler.jsonc)).
+
+- **Accounts are a name only.** The first post claims the name (2 to 16 letters, numbers or spaces, unique, a short blocklist of rude words) and gives the phone a secret key, kept in localStorage. Only a hash of the key is stored. No email or password, so clearing the browser's data, or switching phones, means picking a new name.
+- **Scores are checked, lightly.** Each round asks the server for a round id when it starts. A score is accepted only with an unused round id, and only if it's possible in the round's real length (`MAX_RATE` Bites per second plus `RATE_SLACK`, at the top of the worker). That stops scores typed into the address bar, but not someone who rewrites the game in their browser. Delete a bad entry by hand:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE player_id = (SELECT id FROM players WHERE name = 'Bad Name')"
+```
+
+- **Recording mode** (`?record=1`) leaves out the HTML card, so promo clips keep the canvas-drawn game over screen.
+
+If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing:
+
+```powershell
+npx wrangler d1 migrations apply amos-kito --remote
+```
 
 ## Size
 
