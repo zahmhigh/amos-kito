@@ -46,11 +46,21 @@ export class Ui {
     this.card = $('#over .cal');
     this.board = $('#board');
     this.trophy = $('#trophy');
+    this.titleTop = $('#title-top');
+    this.privacy = $('#privacy');
+    this.topLine = '';     // "#1 this week: …", empty when the board is empty or offline
     this.toastEl = $('#toast');
     this.period = 'week';
     this.boardReq = 0;
 
     this.trophy.addEventListener('click', () => this.openBoard());
+    this.titleTop.addEventListener('click', () => {
+      this.period = 'week';
+      this.openBoard();
+    });
+    $('#board-privacy').addEventListener('click', () => { this.privacy.hidden = false; });
+    $('#privacy-close').addEventListener('click', () => { this.privacy.hidden = true; });
+    this.loadTitleTop();
     this.card.addEventListener('click', (e) => this.onCardClick(e));
     $('#post-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -67,7 +77,9 @@ export class Ui {
       this.joinFromBoard();
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !this.board.hidden) this.closeBoard();
+      if (e.key !== 'Escape') return;
+      if (!this.privacy.hidden) this.privacy.hidden = true;
+      else if (!this.board.hidden) this.closeBoard();
     });
   }
 
@@ -84,11 +96,27 @@ export class Ui {
     const s = this.game.state;
     const show = (s === 'title' || s === 'ready') && this.board.hidden;
     if (this.trophy.hidden === show) this.trophy.hidden = !show;
+    const top = s === 'title' && this.board.hidden && !!this.topLine;
+    if (this.titleTop.hidden === top) this.titleTop.hidden = !top;
+  }
+
+  // "#1 this week: Tunde, 70 bites" under the best score on the title screen.
+  async loadTitleTop(retry = true) {
+    try {
+      const d = await online.leaderboard('week');
+      const first = d.entries[0];
+      if (!first) return;
+      this.topLine = `#1 this week: ${first.name}, ${fmt(first.score)} ${first.score === 1 ? 'bite' : 'bites'}`;
+      this.titleTop.textContent = this.topLine;
+    } catch (e) {
+      // Offline or no leaderboard: leave the line hidden, but try once more.
+      if (retry) setTimeout(() => this.loadTitleTop(false), 5000);
+    }
   }
 
   // True while the leaderboard covers the game, so stray keys don't restart it.
   blocking() {
-    return !this.board.hidden;
+    return !this.board.hidden || !this.privacy.hidden;
   }
 
   // ---- Game over card ----
@@ -226,6 +254,7 @@ export class Ui {
 
   closeBoard() {
     this.board.hidden = true;
+    this.privacy.hidden = true;
     $('#board-backdrop').hidden = true;
     const input = $('#join-name');
     if (document.activeElement === input) input.blur();

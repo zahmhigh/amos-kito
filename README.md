@@ -8,10 +8,11 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 
 ## How to play
 
+- **Tap anywhere** on the title screen to start (except the trophy and sound buttons).
 - **Tap, click or press Space** to flap. Gravity pulls Amos down between flaps.
 - Fly through the gap in each pair of obstacles to earn a **Bite**.
 - Hit the clothes, a bedpost, the coil or its smoke, or the floor, and Amos crashes.
-- **NEPA brings light.** Every so often the power comes back. The bulb flickers, someone shouts "Up NEPA!", the room lights up, the sleeper half-wakes and the fan blows gusts that push Amos up and down. Survive until the power cuts again ("NEPA Took Light!") for **+3 Bites**.
+- **NEPA brings light.** Every so often the power comes back. The bulb flickers, someone shouts "Up NEPA!", the room lights up, the sleeper half-wakes and the fan blows gusts that push Amos up and down. Survive until the power cuts again ("NEPA Took Light!") for **+3 Bites**. The first time it happens, a hint says "Fan dey blow! Hold am steady." for 2 seconds, once ever.
 - After your first 20 Bites, the game speeds up and the gaps narrow as your score climbs.
 - After a crash, tap **Fly again** to restart. It's always in the same spot, so you can tap it without looking. **Share score** sends your score to friends, and **Leaderboard** opens the board.
 - Beat your best and a **New best!** strip appears above your score, with its own **Share score** button.
@@ -79,6 +80,27 @@ assets/
   images/         room, sleeper, fan, obstacles, logo, link preview, Ankara edging tile
   audio/          recorded voice lines
 ```
+
+## Title screen
+
+- **New players** see a "NOTICE TO ALL MOSQUITOES: Dodge these." sheet taped to the wall, right of the window: the clothes line, bedpost and coil with their labels, "Tap to flap through the gaps." and "Pray NEPA no bring light...". It's on the same cream paper as the game over card, and small enough that the bed and the sleeper stay in view.
+- **Returning players** (anyone who has scored 5 Bites in one round) see only the room, the logo, their best score and "Tap to fly". The sheet stops showing from the next visit after that round.
+- **Tap to fly** is the main action: in the logo's gold, large and gently pulsing, just above the bed.
+- Under the best score: **"#1 this week: {name}, {score} bites"** from the weekly leaderboard. Tapping it opens the leaderboard. It's hidden while this week's board is empty or the leaderboard can't be reached.
+
+What the game remembers in the browser (localStorage), for each player:
+
+| Key | Means |
+| --- | --- |
+| `amoskito.best` | best score on this phone |
+| `amoskito.scored5` | has scored 5 Bites in a round: no more notice sheet |
+| `amoskito.fanHint` | has seen the fan hint |
+| `amoskito.askedName` | has been shown the name box once |
+| `amoskito.player` | leaderboard name and secret key |
+| `amoskito.weekBest` | best posted this week |
+| `amoskito.muted` | sound off |
+
+The sheet's position and size, the 5-Bite threshold, the "Tap to fly" position and the fan hint's text and timing are in the "Title screen" block of [`src/config.js`](src/config.js).
 
 ## Tuning
 
@@ -156,6 +178,16 @@ With a name saved, a new best posts itself. A round that beats this week's poste
 ### Leaderboard screen
 
 An old WANTED poster: "Most wanted mosquitoes this week" or "of all time". The top three stand on a gold, silver and bronze podium. Your own row is red; when it's scrolled out of sight, it sticks to the bottom of the list, and when you're outside the top 50 it's pinned under the list with your rank. Under it: how far you are behind the next person up ("47 bites behind Tunde"). **Challenge a friend** opens the share sheet with your score and https://amoskito.app/. While the board has fewer than 5 names, it says "The board still dey empty. Bring your people come." above that button.
+
+At the bottom, **Privacy: what we keep** opens a short note: what is stored (a display name, a hashed key, scores, a hashed IP address for abuse checks), what isn't (no email, phone number or password), and how to ask for a name to be removed.
+
+> **To do:** put your contact email in the privacy note. In [`index.html`](index.html), search for `REPLACE-WITH-YOUR-EMAIL@example.com` (it appears twice: the link and its text) and replace both.
+
+To remove a player who asks, delete their scores, then their name:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM rejections WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM players WHERE name = 'Their Name'"
+```
 
 The Ankara edging on both cards is a small tile cut from the sleeper's wrapper and mirrored so it repeats seamlessly (`assets/images/ankara_tile.webp`, 3 KB).
 

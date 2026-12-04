@@ -175,7 +175,22 @@ export const CONFIG = {
   SHARE_TEXT: 'Amos Kito survived {n}. This mosquito no gree sleep. Beat my score!',
   TOAST_MS: 1600,
 
+  // --- Title screen ---
+  // The "Notice to all mosquitoes" sheet shows until the player first scores
+  // this many Bites in one round (remembered in VETERAN_KEY).
+  NOTICE_UNTIL_BITES: 5,
+  NOTICE: { x: 130, y: 236, w: 164, h: 166, tilt: -0.035 }, // on the wall, right of the window
+  TITLE_BEST_Y: 184,        // "Best: N Bites" under the logo
+  TITLE_TAP_Y: 466,         // "Tap to fly", just above the bed
+
+  // One-time hint the first time NEPA's fan blows.
+  FAN_HINT_TEXT: 'Fan dey blow! Hold am steady.',
+  FAN_HINT_S: 2,
+  FAN_HINT_Y: 92,
+
   // --- Storage ---
   BEST_KEY: 'amoskito.best',
+  VETERAN_KEY: 'amoskito.scored5',  // set once a round reaches NOTICE_UNTIL_BITES
+  FAN_HINT_KEY: 'amoskito.fanHint', // set once the fan hint has shown
   MUTE_KEY: 'amoskito.muted',
 };

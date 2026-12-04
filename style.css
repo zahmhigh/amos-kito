@@ -532,6 +532,81 @@ canvas {
 }
 .board-foot .reset { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--poster-soft); }
 
+/* ---- Title screen: this week's #1, under the best score ---- */
+.title-top {
+  position: absolute;
+  left: 50%;
+  top: 196px;
+  transform: translateX(-50%);
+  max-width: 330px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 18px;
+  background: rgba(10, 10, 24, 0.55);
+  color: #ffe7c2;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.title-top::after { content: "  \203A"; color: #ffd23f; }
+
+/* ---- Privacy note (from the bottom of the leaderboard) ---- */
+.privacy-link {
+  min-height: 32px;
+  margin-top: 2px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--poster-ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+#privacy {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: 28px;
+  bottom: 28px;
+  z-index: 13;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 18px 18px 16px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: #f7efd9;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 0 0 2px #2a1d14;
+  color: #2a1d14;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#privacy h2 { font-size: 26px; font-weight: 900; color: #c62f2a; margin-bottom: 4px; }
+#privacy h3 { margin: 12px 0 2px; font-size: 15px; font-weight: 900; }
+#privacy ul { margin: 0; padding-left: 18px; }
+#privacy li { margin: 3px 0; }
+#privacy .lead { font-weight: 700; }
+#privacy a { color: #a5261f; font-weight: 800; overflow-wrap: anywhere; }
+#privacy .close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  border: 2px solid #2a1d14;
+  border-radius: 50%;
+  background: transparent;
+  color: #2a1d14;
+  font-size: 28px;
+  line-height: 1;
+}
+
 /* Toast */
 #toast {
   position: absolute;

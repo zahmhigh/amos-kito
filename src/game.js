@@ -20,6 +20,24 @@ function loadBest() {
   }
 }
 
+function loadFlag(key) {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function saveFlag(key) {
+  try {
+    localStorage.setItem(key, '1');
+  } catch (e) {
+    // Storage blocked: remembered for this visit only.
+  }
+}
+
+const HANDWRITING = '"Marker Felt", "Segoe Print", "Chalkboard SE", casual, "Comic Sans MS", cursive';
+
 function saveBest(v) {
   try {
     localStorage.setItem(CONFIG.BEST_KEY, String(v));
@@ -64,6 +82,11 @@ export class Game {
     this.obstacles = new Obstacles();
     this.nepa = new Nepa();
     this.best = loadBest();
+    // New players see the notice sheet on the title screen; anyone who has
+    // scored NOTICE_UNTIL_BITES in a round (or has a best that high) doesn't.
+    this.veteran = loadFlag(CONFIG.VETERAN_KEY) || this.best >= CONFIG.NOTICE_UNTIL_BITES;
+    this.fanHintSeen = loadFlag(CONFIG.FAN_HINT_KEY);
+    this.fanHintT = 0;
     this.debug = false;
     this.time = 0;
     this.state = 'title';
@@ -222,6 +245,7 @@ export class Game {
   update(dt) {
     this.time += dt;
     this.shakeT = Math.max(0, this.shakeT - dt);
+    this.fanHintT = Math.max(0, this.fanHintT - dt);
     const m = this.mosquito;
 
     switch (this.state) {
@@ -236,6 +260,7 @@ export class Game {
         this.obstacles.setBites(this.score); // difficulty ramp
         const passed = this.obstacles.update(dt, m.hitbox.x);
         this.score += passed + bonus;
+        this.noteFirsts();
         const hit = this.checkHit();
         if (hit) this.startDeath(hit);
         break;
@@ -257,6 +282,20 @@ export class Game {
       breathPhase: this.breathPhase(),
       dark: !this.nepa.isLit(),
     });
+  }
+
+  // One-time things a player only needs once: the fan hint the first time
+  // NEPA's light comes on, and graduating from the title notice.
+  noteFirsts() {
+    if (!this.fanHintSeen && this.nepa.state === 'lit') {
+      this.fanHintSeen = true;
+      this.fanHintT = CONFIG.FAN_HINT_S;
+      saveFlag(CONFIG.FAN_HINT_KEY);
+    }
+    if (!this.veteran && this.score >= CONFIG.NOTICE_UNTIL_BITES) {
+      this.veteran = true; // takes effect on the next visit's title screen
+      saveFlag(CONFIG.VETERAN_KEY);
+    }
   }
 
   // 0..2π over one breath; the sleeper swells (and snores) in the first half.
@@ -359,6 +398,7 @@ export class Game {
       ctx.translate(-W / 2, -H / 2);
     }
     this.drawRoom(ctx);
+    if (this.state === 'title' && !this.veteran) this.drawNotice(ctx); // on the wall, behind Amos
     this.nepa.drawWind(ctx); // behind the obstacles, so it never hides them
     this.obstacles.draw(ctx, { lit: this.nepa.isLit(), sway: this.nepa.clothesSway() });
 
@@ -480,6 +520,12 @@ export class Game {
 
   drawNepaHud(ctx) {
     this.nepa.drawHud(ctx, (text, x, y, size, color) => this.drawText(ctx, text, x, y, size, color));
+    if (this.fanHintT > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, this.fanHintT / 0.3, (CONFIG.FAN_HINT_S - this.fanHintT) / 0.2);
+      this.drawText(ctx, CONFIG.FAN_HINT_TEXT, W / 2, CONFIG.FAN_HINT_Y, 20, '#9fd3ff');
+      ctx.restore();
+    }
   }
 
   drawScore(ctx) {
@@ -501,38 +547,81 @@ export class Game {
       this.drawText(ctx, 'Amos Kito', W / 2, 80, 52, '#ffd23f');
       this.drawText(ctx, 'E No Let Me Sleep!', W / 2, 130, 24, '#fff');
     }
-    if (this.best > 0) this.drawText(ctx, `Best: ${this.best} Bites`, W / 2, 184, 16, '#cfd8e3');
-    this.drawTutorial(ctx);
-    this.drawHint(ctx, 'Tap to fly', 612);
+    if (this.best > 0) this.drawText(ctx, `Best: ${this.best} Bites`, W / 2, CONFIG.TITLE_BEST_Y, 18, '#e6edf5');
+
+    // "Tap to fly": the main action, in the logo's gold, gently pulsing.
+    const pulse = 1 + 0.06 * Math.sin(this.time * 4);
+    ctx.save();
+    ctx.translate(W / 2, CONFIG.TITLE_TAP_Y);
+    ctx.scale(pulse, pulse);
+    this.drawText(ctx, 'Tap to fly', 0, 0, 40, '#ffc62e');
+    ctx.restore();
   }
 
-  // "Dodge these!" card: the three obstacles with their real art, plus tips.
-  drawTutorial(ctx) {
-    const card = { x: 14, y: 344, w: W - 28, h: 238 };
+  // "Notice to all mosquitoes" sheet, taped to the wall right of the window
+  // (new players only). Same cream paper as the game over calendar page.
+  drawNotice(ctx) {
+    const n = CONFIG.NOTICE;
+    const ink = '#2a1d14';
     ctx.save();
-    ctx.fillStyle = 'rgba(8,10,20,0.78)';
-    ctx.strokeStyle = 'rgba(255,210,63,0.6)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect ? ctx.roundRect(card.x, card.y, card.w, card.h, 16) : ctx.rect(card.x, card.y, card.w, card.h);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+    ctx.translate(n.x + n.w / 2, n.y + n.h / 2);
+    ctx.rotate(n.tilt);
+    ctx.translate(-n.w / 2, -n.h / 2);
 
-    this.drawText(ctx, 'Dodge these!', W / 2, card.y + 22, 20, '#ffd23f');
-    const items = [
-      ['clothes', 'Clothes line'],
-      ['bedpost', 'Bedpost'],
-      ['coil', 'Coil + smoke'],
-    ];
-    const colW = card.w / items.length;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = '#f7efd9';
+    ctx.fillRect(0, 0, n.w, n.h);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(120,90,50,0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let y = 44.5; y < n.h - 6; y += 18) {
+      ctx.moveTo(8, y);
+      ctx.lineTo(n.w - 8, y);
+    }
+    ctx.stroke();
+
+    // Two strips of tape at the top corners.
+    for (const [x, r] of [[16, -0.6], [n.w - 16, 0.6]]) {
+      ctx.save();
+      ctx.translate(x, 2);
+      ctx.rotate(r);
+      ctx.fillStyle = 'rgba(230,220,190,0.8)';
+      ctx.fillRect(-15, -6, 30, 12);
+      ctx.restore();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#c62f2a';
+    ctx.font = '900 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    ctx.fillText('NOTICE TO ALL MOSQUITOES:', n.w / 2, 16, n.w - 12);
+    ctx.fillStyle = ink;
+    ctx.font = `700 21px ${HANDWRITING}`;
+    ctx.fillText('Dodge these.', n.w / 2, 35, n.w - 12);
+
+    const items = [['clothes', 'Clothes line'], ['bedpost', 'Bedpost'], ['coil', 'Coil + smoke']];
+    const colW = n.w / items.length;
     items.forEach(([key, label], i) => {
-      const cx = card.x + colW * i + colW / 2;
-      drawThumb(ctx, key, { x: cx - 40, y: card.y + 42, w: 80, h: 96 });
-      this.drawText(ctx, label, cx, card.y + 154, 15, '#ffffff');
+      const cx = colW * i + colW / 2;
+      drawThumb(ctx, key, { x: cx - 22, y: 50, w: 44, h: 56 });
+      ctx.fillStyle = ink;
+      ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(label, cx, 116, colW - 2);
     });
-    this.drawText(ctx, 'Tap to flap through the gaps.', W / 2, card.y + 186, 15, '#ffe7c2');
-    this.drawText(ctx, 'When NEPA brings light, the fan blows you!', W / 2, card.y + 212, 14, '#9fd3ff');
+
+    ctx.font = `700 14px ${HANDWRITING}`;
+    ctx.fillText('Tap to flap through the gaps.', n.w / 2, 136, n.w - 10);
+    ctx.fillStyle = '#c62f2a';
+    ctx.fillText('Pray NEPA no bring light...', n.w / 2, 154, n.w - 10);
+
+    // The room is dark: dim the sheet a touch so it sits on the wall.
+    ctx.fillStyle = 'rgba(10,12,30,0.12)';
+    ctx.fillRect(0, 0, n.w, n.h);
+    ctx.restore();
   }
 
   drawPaused(ctx) {
