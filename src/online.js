@@ -2,11 +2,40 @@
 // key live in localStorage; there's no password and no email.
 
 const PLAYER_KEY = 'amoskito.player';
+const ASKED_KEY = 'amoskito.askedName';   // set once the name box has been shown
+const WEEK_KEY = 'amoskito.weekBest';     // { period, score }: this week's posted best
+const LAGOS_OFFSET_MS = 3600 * 1000;
+const DAY_MS = 86400 * 1000;
+
+// This week's board id, as the server names it: 'w' + the day number of the
+// Monday it started (Lagos time). Keep in step with worker/index.js.
+function weekPeriod(now = Date.now()) {
+  const day = Math.floor((now + LAGOS_OFFSET_MS) / DAY_MS);
+  return `w${day - ((day + 3) % 7)}`;
+}
+
+function store(key, value) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+  } catch (e) {
+    // Storage blocked: remembered for this visit only.
+  }
+}
+
+function read(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (e) {
+    return null;
+  }
+}
+
 const TIMEOUT_MS = 8000;
 
 function loadPlayer() {
   try {
-    const p = JSON.parse(localStorage.getItem(PLAYER_KEY) || 'null');
+    const p = JSON.parse(read(PLAYER_KEY) || 'null');
     return p && p.token && p.name ? p : null;
   } catch (e) {
     return null;
@@ -61,17 +90,15 @@ export const online = {
   async register(name, run, score) {
     const d = await api('/api/players', { method: 'POST', body: { name, run, score } });
     this.player = { token: d.token, name: d.player.name };
-    try {
-      localStorage.setItem(PLAYER_KEY, JSON.stringify(this.player));
-    } catch (e) {
-      // Storage blocked: signed in for this visit only.
-    }
+    store(PLAYER_KEY, this.player);
+    this.noteResult(d.result);
     return d;
   },
 
   // Post a round's score. Resolves to { score, all, week } with bests and ranks.
   async submit(run, score) {
     const d = await api('/api/scores', { method: 'POST', body: { run, score }, auth: true });
+    this.noteResult(d.result);
     return d.result;
   },
 
@@ -79,12 +106,37 @@ export const online = {
     return api(`/api/leaderboard?period=${period === 'all' ? 'all' : 'week'}`, { auth: true });
   },
 
+  // Rank and best a score posting came back with, kept for this week.
+  noteResult(result) {
+    if (result && result.week) store(WEEK_KEY, { period: weekPeriod(), score: result.week.score });
+  },
+
+  // This player's posted best on this week's board (0 if none yet).
+  weekBest() {
+    try {
+      const w = JSON.parse(read(WEEK_KEY) || 'null');
+      return w && w.period === weekPeriod() ? w.score : 0;
+    } catch (e) {
+      return 0;
+    }
+  },
+
+  askedForName() {
+    return read(ASKED_KEY) === '1';
+  },
+
+  markAskedForName() {
+    store(ASKED_KEY, '1');
+  },
+
+  // Claim a name without a score (from the leaderboard). The next new best posts itself.
+  async claimName(name) {
+    return this.register(name, null, 0);
+  },
+
   forget() {
     this.player = null;
-    try {
-      localStorage.removeItem(PLAYER_KEY);
-    } catch (e) {
-      // ignore
-    }
+    store(PLAYER_KEY, null);
+    store(WEEK_KEY, null);
   },
 };

@@ -1,29 +1,76 @@
 // Cloudflare Worker: the leaderboard API under /api/, and the game's static
 // files for everything else (see wrangler.jsonc).
 //
-//   POST /api/runs                 start a round        -> { run }
-//   POST /api/players              claim a name         -> { token, player, result }
+//   POST /api/runs                 start a round        -> { run, startedAt }
+//   POST /api/players              claim a name         -> { token, player, result, scoreError }
 //   POST /api/scores               score a round (auth) -> { result }
-//   GET  /api/leaderboard?period=  week | all (auth optional) -> { entries, me }
+//   GET  /api/leaderboard?period=  week | all (auth optional) -> { entries, me, resetsAt }
 //
 // Players are a name plus a secret key the phone keeps (sent as a Bearer
-// token). Scores must come with a round started on the server, and can't
-// claim more Bites than the round's real length allows.
+// token). Every score must come with the run token issued when its round
+// started; the server times the round itself and refuses scores the game
+// couldn't give in that time. Refusals are logged in the rejections table.
 
-const MAX_RATE = 1.2;          // Bites per second the game can give at most (incl. NEPA bonuses)
-const RATE_SLACK = 6;          // extra Bites allowed on top, for the first pairs and timing
+// ---- Settings ----
+
+// The most Bites a round can honestly earn in a given time (see maxBites).
+export const SCORE_LIMIT = {
+  SECONDS_PER_PAIR: 1.4,   // Amos passes about one obstacle pair every 1.4 s
+  NEPA_BONUS: 3,           // Bites for each NEPA event survived
+  FIRST_NEPA_S: 13,        // earliest a NEPA bonus can land: 8 s wait + flicker + 5 s of light
+  NEPA_EVERY_S: 25,        // then at most one per 25 s: 20 s wait + flicker + 5 s of light
+  MARGIN: 1.5,             // allow 50% more than the above, for the speed-up and timing
+  EXTRA_BITES: 5,          // plus a few more, for the first pairs
+};
+
+// [most requests, per this many seconds]. Generous per IP address, because
+// Nigerian mobile networks put many phones behind one address.
+const RATE_LIMITS = {
+  scorePerPlayer: [12, 60],
+  scorePerPlayerHour: [300, 3600],
+  scorePerIp: [60, 60],
+  namePerIp: [30, 3600],
+  runPerIp: [120, 60],
+};
+
 const MAX_SCORE = 100000;
 const RUN_TTL_MS = 6 * 3600 * 1000;  // unscored rounds older than this are cleaned up
 const BOARD_SIZE = 50;
 const LAGOS_OFFSET_MS = 3600 * 1000; // West Africa Time, UTC+1 all year
 const DAY_MS = 86400 * 1000;
+const NAME_MIN = 2;
+const NAME_MAX = 20;
 
-// Names containing these are refused. Kept to words that don't hide inside
-// real names (so no "dick" for Dickson, no "fag" for Fagbemi).
-const BLOCKED = [
-  'fuck', 'shit', 'bitch', 'cunt', 'nigger', 'nigga', 'porn', 'pussy', 'whore',
-  'ashawo', 'olosho', 'admin', 'moderator', 'amoskito',
+// ---- Name filter ----
+// Names are lower-cased, accents and look-alike digits undone (0->o, 1->i, 3->e,
+// 4->a, 5->s, 7->t, @->a, $->s), then checked three ways:
+//  - BLOCK_ANYWHERE: anywhere in the name, spaces and punctuation removed.
+//    Only words that don't hide inside real names (so no "dick" for Dickson,
+//    "cock" for Hancock, "fag" for Fagbemi, "niger" for Niger Delta).
+//  - BLOCK_SQUEEZED: the same, also with repeated letters squeezed ("fuuuck").
+//  - BLOCK_WORDS: whole words only.
+const BLOCK_ANYWHERE = [
+  'nigger', 'nigga', 'niggah', 'faggot', 'fagot', 'pussy', 'asshole', 'arsehole', 'retard',
+  'rapist', 'bastard', 'motherfucker', 'kaffir', 'tranny', 'ashawo', 'ashewo', 'asewo',
+  'olosho', 'oloriburuku', 'admin', 'moderator', 'amoskito',
 ];
+const BLOCK_SQUEEZED = ['fuck', 'fuk', 'phuck', 'cunt', 'whore', 'porn', 'slut', 'twat', 'wank', 'bitch', 'biatch', 'shit', 'dildo', 'penis', 'vagina'];
+const BLOCK_WORDS = [
+  'ass', 'arse', 'dick', 'cock', 'fag', 'tit', 'tits', 'rape', 'sex', 'hoe', 'cum', 'nazi', 'hitler',
+  'chink', 'spic', 'kike', 'coon', 'werey', 'mumu', 'ode', 'olodo', 'ewu', 'apoda', 'oshi',
+];
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', $: 's', '!': 'i' };
+
+function looksRude(name) {
+  const plain = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[01345678@$!]/g, (c) => LEET[c]);
+  const words = plain.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const squashed = words.join('');
+  const squeezed = squashed.replace(/(.)\1+/g, '$1');
+  return BLOCK_ANYWHERE.some((w) => squashed.includes(w))
+    || BLOCK_SQUEEZED.some((w) => squashed.includes(w) || squeezed.includes(w))
+    || words.some((w) => BLOCK_WORDS.includes(w));
+}
 
 export default {
   async fetch(request, env) {
@@ -57,7 +104,7 @@ function json(body, status = 200) {
 async function route(request, env, url) {
   const m = request.method;
   const p = url.pathname;
-  if (p === '/api/runs' && m === 'POST') return startRun(env);
+  if (p === '/api/runs' && m === 'POST') return startRun(request, env);
   if (p === '/api/players' && m === 'POST') return createPlayer(request, env);
   if (p === '/api/scores' && m === 'POST') return postScore(request, env);
   if (p === '/api/leaderboard' && m === 'GET') return leaderboard(request, env, url);
@@ -65,6 +112,14 @@ async function route(request, env, url) {
 }
 
 // ---- Helpers ----
+
+export function maxBites(seconds) {
+  const L = SCORE_LIMIT;
+  const t = Math.max(0, seconds) * L.MARGIN;
+  const pairs = Math.floor(t / L.SECONDS_PER_PAIR);
+  const nepa = t < L.FIRST_NEPA_S ? 0 : 1 + Math.floor((t - L.FIRST_NEPA_S) / L.NEPA_EVERY_S);
+  return pairs + nepa * L.NEPA_BONUS + L.EXTRA_BITES;
+}
 
 function weekPeriod(now) {
   const day = Math.floor((now + LAGOS_OFFSET_MS) / DAY_MS);
@@ -80,6 +135,13 @@ function randomId(bytes = 16) {
 async function sha256(text) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// The caller's IP address, hashed: enough to rate-limit and spot repeat
+// offenders without keeping addresses.
+async function ipKey(request) {
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  return (await sha256(`amoskito:${ip}`)).slice(0, 16);
 }
 
 async function readJson(request) {
@@ -105,23 +167,50 @@ async function playerFromAuth(request, env, required) {
   return row || null;
 }
 
-// Tidy a name: trim, single spaces, 2-16 characters of letters, numbers,
-// spaces and . _ ' -
+// Count one request against a limit. False once the limit is passed.
+async function allow(env, key, [limit, windowS]) {
+  const now = Date.now();
+  const win = Math.floor(now / 1000 / windowS);
+  const row = await env.DB.prepare(
+    `INSERT INTO hits (key, win, n, expires_at) VALUES (?, ?, 1, ?)
+     ON CONFLICT (key, win) DO UPDATE SET n = n + 1 RETURNING n`,
+  ).bind(`${key}:${windowS}`, win, (win + 1) * windowS * 1000).first();
+  if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM hits WHERE expires_at < ?').bind(now).run();
+  return row.n <= limit;
+}
+
+// Write a refusal to the rejections table (and the Worker's logs).
+async function reject(env, info) {
+  const row = { at: Date.now(), player_id: null, ip: null, score: null, seconds: null, detail: null, ...info };
+  console.warn('rejected', JSON.stringify(row));
+  try {
+    await env.DB.prepare(
+      'INSERT INTO rejections (at, reason, player_id, ip, score, seconds, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).bind(row.at, row.reason, row.player_id, row.ip, row.score, row.seconds, row.detail).run();
+  } catch (e) {
+    console.error('could not log rejection', e);
+  }
+}
+
+// Tidy and check a display name. Returns { name, key }; key is what must be unique.
 function cleanName(raw) {
   const name = String(raw || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
-  if (name.length < 2) throw new HttpError(400, 'name', 'Name must be at least 2 characters');
-  if (name.length > 16) throw new HttpError(400, 'name', 'Name must be 16 characters or fewer');
-  if (!/^[\p{L}\p{N} ._'-]+$/u.test(name) || !/[\p{L}\p{N}]/u.test(name)) {
-    throw new HttpError(400, 'name', 'Use letters, numbers and spaces only');
+  if (/\(\s*you\s*\)/i.test(name)) throw new HttpError(400, 'name', 'Names can’t include “(you)”');
+  if (name.length < NAME_MIN) throw new HttpError(400, 'name', `Name must be at least ${NAME_MIN} characters`);
+  if (name.length > NAME_MAX) throw new HttpError(400, 'name', `Name must be ${NAME_MAX} characters or fewer`);
+  if (!/^[\p{L}\p{M}\p{N} .,'’\-_!?&]+$/u.test(name) || !/[\p{L}\p{N}]/u.test(name)) {
+    throw new HttpError(400, 'name', 'Use letters, numbers, spaces and . , \' - _ ! ? & only');
   }
-  const squashed = name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  if (BLOCKED.some((w) => squashed.includes(w))) throw new HttpError(400, 'name', 'Please pick another name');
-  return { name, key: name.toLowerCase() };
+  if (looksRude(name)) throw new HttpError(400, 'name_blocked', 'Please pick another name');
+  return { name, key: name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '') };
 }
 
 // ---- Rounds ----
 
-async function startRun(env) {
+async function startRun(request, env) {
+  if (!(await allow(env, `run:ip:${await ipKey(request)}`, RATE_LIMITS.runPerIp))) {
+    throw new HttpError(429, 'rate', 'Too many rounds at once. Try again in a minute.');
+  }
   const now = Date.now();
   const id = randomId();
   const stmts = [env.DB.prepare('INSERT INTO runs (id, started_at) VALUES (?, ?)').bind(id, now)];
@@ -129,21 +218,47 @@ async function startRun(env) {
     stmts.push(env.DB.prepare('DELETE FROM runs WHERE started_at < ?').bind(now - RUN_TTL_MS));
   }
   await env.DB.batch(stmts);
-  return json({ run: id });
+  return json({ run: id, startedAt: now });
 }
 
-// Check a round's claimed score against its real length, and use it up.
-async function claimRun(env, runId, score) {
+// Check a round's score against how long the server says it lasted, and use
+// up its run token. Every refusal is logged.
+async function claimRun(env, { runId, score, playerId, ip }) {
+  const log = (reason, extra = {}) => reject(env, { reason, player_id: playerId, ip, score: Number.isFinite(score) ? score : null, ...extra });
+
+  if (!(await allow(env, `score:ip:${ip}`, RATE_LIMITS.scorePerIp))) {
+    await log('rate_ip');
+    throw new HttpError(429, 'rate', 'Too many scores from your network. Try again in a minute.');
+  }
+  if (playerId && (!(await allow(env, `score:p:${playerId}`, RATE_LIMITS.scorePerPlayer))
+      || !(await allow(env, `score:p:${playerId}`, RATE_LIMITS.scorePerPlayerHour)))) {
+    await log('rate_player');
+    throw new HttpError(429, 'rate', 'Too many scores. Take a breather and try again.');
+  }
   if (!Number.isInteger(score) || score < 0 || score > MAX_SCORE) {
+    await log('bad_score', { detail: String(score).slice(0, 40) });
     throw new HttpError(400, 'score', 'Bad score');
   }
-  if (typeof runId !== 'string' || !runId) throw new HttpError(400, 'run', 'This round can’t be posted');
+  if (typeof runId !== 'string' || !runId) {
+    await log('no_run');
+    throw new HttpError(400, 'run', 'This round can’t be posted');
+  }
   const run = await env.DB.prepare('DELETE FROM runs WHERE id = ? RETURNING started_at').bind(runId).first();
-  if (!run) throw new HttpError(400, 'run', 'This round can’t be posted');
+  if (!run) {
+    await log('bad_run', { detail: runId.slice(0, 40) }); // unknown, already used, or expired
+    throw new HttpError(400, 'run', 'This round can’t be posted');
+  }
   const now = Date.now();
   const seconds = (now - run.started_at) / 1000;
-  if (seconds > RUN_TTL_MS / 1000) throw new HttpError(400, 'run', 'This round can’t be posted');
-  if (score > Math.floor(seconds * MAX_RATE) + RATE_SLACK) throw new HttpError(400, 'score', 'That score doesn’t add up');
+  if (seconds * 1000 > RUN_TTL_MS) {
+    await log('old_run', { seconds });
+    throw new HttpError(400, 'run', 'This round can’t be posted');
+  }
+  const limit = maxBites(seconds);
+  if (score > limit) {
+    await log('too_high', { seconds, detail: `limit ${limit}` });
+    throw new HttpError(400, 'score', 'That score doesn’t add up');
+  }
   return now;
 }
 
@@ -171,14 +286,28 @@ async function standing(env, playerId, period) {
           AND (o.score > b.score OR (o.score = b.score AND o.at < b.at))) + 1 AS rank
      FROM bests b WHERE b.player_id = ? AND b.period = ?`,
   ).bind(playerId, period).first();
-  return row ? { score: row.score, rank: row.rank } : null;
+  return row ? { score: row.score, rank: row.rank, at: row.at } : null;
 }
 
 // ---- Players ----
 
 async function createPlayer(request, env) {
+  const ip = await ipKey(request);
+  if (!(await allow(env, `name:ip:${ip}`, RATE_LIMITS.namePerIp))) {
+    await reject(env, { reason: 'rate_name', ip });
+    throw new HttpError(429, 'rate', 'Too many new names from your network. Try again later.');
+  }
   const body = await readJson(request);
-  const { name, key } = cleanName(body.name);
+  let clean;
+  try {
+    clean = cleanName(body.name);
+  } catch (e) {
+    if (e instanceof HttpError && e.code === 'name_blocked') {
+      await reject(env, { reason: 'name_blocked', ip, detail: String(body.name).slice(0, 40) });
+    }
+    throw e;
+  }
+  const { name, key } = clean;
   const taken = await env.DB.prepare('SELECT 1 FROM players WHERE name_key = ?').bind(key).first();
   if (taken) throw new HttpError(409, 'name_taken', 'Someone already has that name');
 
@@ -198,7 +327,7 @@ async function createPlayer(request, env) {
   let scoreError = null;
   if (body.run) {
     try {
-      const at = await claimRun(env, body.run, Number(body.score));
+      const at = await claimRun(env, { runId: body.run, score: Number(body.score), playerId: id, ip });
       result = await recordScore(env, id, Number(body.score), at);
     } catch (e) {
       if (!(e instanceof HttpError)) throw e;
@@ -213,7 +342,9 @@ async function createPlayer(request, env) {
 async function postScore(request, env) {
   const player = await playerFromAuth(request, env, true);
   const body = await readJson(request);
-  const at = await claimRun(env, body.run, Number(body.score));
+  const at = await claimRun(env, {
+    runId: body.run, score: Number(body.score), playerId: player.id, ip: await ipKey(request),
+  });
   const result = await recordScore(env, player.id, Number(body.score), at);
   return json({ result });
 }
@@ -235,10 +366,27 @@ async function leaderboard(request, env, url) {
     score: r.score,
     me: !!player && r.id === player.id,
   }));
-  const me = player ? await standing(env, player.id, period) : null;
+
+  // The player's own row, and who is one place above them.
+  let me = null;
+  if (player) {
+    const s = await standing(env, player.id, period);
+    if (s) {
+      const above = await env.DB.prepare(
+        `SELECT p.name, b.score FROM bests b JOIN players p ON p.id = b.player_id
+         WHERE b.period = ? AND (b.score > ? OR (b.score = ? AND b.at < ?))
+         ORDER BY b.score ASC, b.at DESC LIMIT 1`,
+      ).bind(period, s.score, s.score, s.at).first();
+      me = { name: player.name, rank: s.rank, score: s.score, above: above || null };
+    } else {
+      me = { name: player.name, rank: null, score: 0, above: null };
+    }
+  }
+  const total = await env.DB.prepare('SELECT COUNT(*) AS n FROM bests WHERE period = ?').bind(period).first();
+
   // When this week's board resets: next Monday 00:00 Lagos time.
   const resetsAt = which === 'week'
     ? (Number(period.slice(1)) + 7) * DAY_MS - LAGOS_OFFSET_MS
     : null;
-  return json({ period: which, entries, me: me && { ...me, name: player.name }, resetsAt });
+  return json({ period: which, entries, total: total.n, me, resetsAt });
 }

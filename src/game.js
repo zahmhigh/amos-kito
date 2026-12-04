@@ -176,7 +176,7 @@ export class Game {
   }
 
   copyShare(text, url) {
-    const full = `${text} ${url}`;
+    const full = [text, url].filter(Boolean).join(' ');
     const done = (ok) => this.showToast(ok ? 'Link copied!' : 'Could not copy the link');
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(full).then(() => done(true), () => done(legacyCopy(full)));

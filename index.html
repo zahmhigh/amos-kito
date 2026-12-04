@@ -44,50 +44,78 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3V3zm0 4H6v1a2 2 0 0 0 1 1.7V7zm10 0v2.7A2 2 0 0 0 18 8V7h-1z" fill="currentColor"/></svg>
     </button>
 
-    <section id="over" class="card" data-ui hidden aria-live="polite">
-      <img class="dazed" src="assets/sprites/mosquito_dazed.webp" alt="" width="120" height="60">
-      <h2 class="headline">You no see road?!</h2>
-      <p class="line"></p>
-      <div class="score"><span class="num">0</span><span class="unit">Bites</span></div>
-      <p class="best"></p>
-
-      <div id="post" class="post" data-state="form">
-        <form id="post-form" class="when-form" autocomplete="off">
-          <label for="post-name">Put your name on the leaderboard</label>
-          <div class="field">
-            <input id="post-name" name="name" type="text" maxlength="16" placeholder="e.g. Ade from Yaba" enterkeyhint="send" autocapitalize="words" spellcheck="false">
-            <button id="post-btn" type="submit">Post score</button>
+    <!-- Game over: a page from the bedroom's wall calendar, with Amos crashed on top.
+         Fly again sits at the same spot in every state; only the middle changes. -->
+    <div id="over" hidden>
+      <svg class="hook" viewBox="0 0 360 132" aria-hidden="true">
+        <path d="M96 124 L180 12 L264 124" fill="none" stroke="#3a2a1c" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="180" cy="10" r="7" fill="#d9a441" stroke="#3a2a1c" stroke-width="2"/>
+        <circle cx="180" cy="10" r="2.5" fill="#3a2a1c"/>
+      </svg>
+      <section class="cal" data-ui aria-live="polite">
+        <div class="cal-head"><span class="ring"></span><span class="ring"></span></div>
+        <div class="cal-body">
+          <h2 class="headline">You no see road?!</h2>
+          <p class="line"></p>
+          <div class="newbest" hidden>
+            <p class="nb-text">New best! <br><b class="nb-num">0</b> <span class="nb-unit">Bites</span></p>
+            <button class="btn gold" data-act="share">Share score</button>
           </div>
-          <p id="post-error" class="error" role="alert"></p>
-        </form>
-        <div class="when-status">
-          <p id="post-status" class="status"></p>
-          <p id="post-who" class="who"></p>
+          <div class="score"><span class="num">0</span><span class="unit">Bites</span></div>
+          <p class="best"></p>
+          <div id="post" class="post" data-state="none">
+            <form id="post-form" class="when-form" autocomplete="off">
+              <label for="post-name">Put your name on the leaderboard</label>
+              <div class="field">
+                <input id="post-name" name="name" type="text" maxlength="20" placeholder="e.g. Amos" enterkeyhint="send" autocapitalize="words" spellcheck="false">
+                <button id="post-btn" type="submit">Post</button>
+              </div>
+              <p id="post-error" class="error" role="alert"></p>
+            </form>
+            <p id="post-status" class="when-status status"></p>
+          </div>
         </div>
-      </div>
-
-      <div class="actions">
-        <button id="btn-primary" class="btn primary" data-act="again">Fly again</button>
-        <div class="row">
-          <button id="btn-secondary" class="btn secondary" data-act="share">Share score</button>
-          <button class="btn secondary" data-act="board">Leaderboard</button>
+        <div class="actions">
+          <button id="btn-again" class="btn primary" data-act="again">Fly again</button>
+          <div class="row">
+            <button class="btn secondary" data-act="share">Share score</button>
+            <button class="btn secondary" data-act="board">Leaderboard</button>
+          </div>
         </div>
-      </div>
-    </section>
+        <div class="ankara" aria-hidden="true"></div>
+      </section>
+      <img class="amos" data-ui src="assets/sprites/mosquito_dazed.webp" alt="" width="240" height="119">
+    </div>
 
     <div id="board-backdrop" data-ui hidden></div>
-    <section id="board" class="card" data-ui hidden role="dialog" aria-labelledby="board-title">
+    <!-- Leaderboard: an old WANTED poster -->
+    <section id="board" data-ui hidden role="dialog" aria-labelledby="board-title">
+      <div class="ankara top" aria-hidden="true"></div>
+      <span class="pin l" aria-hidden="true"></span><span class="pin r" aria-hidden="true"></span>
+      <button id="board-close" class="close" aria-label="Close">&times;</button>
       <header>
-        <h2 id="board-title">Leaderboard</h2>
-        <button id="board-close" class="close" aria-label="Close">&times;</button>
+        <h2 id="board-title">WANTED</h2>
+        <p id="board-sub" class="sub">Most wanted mosquitoes this week</p>
       </header>
       <div class="tabs" role="tablist">
         <button role="tab" data-period="week" aria-selected="true">This week</button>
         <button role="tab" data-period="all" aria-selected="false">All time</button>
       </div>
+      <div id="board-podium" class="podium" hidden></div>
       <ol id="board-list"></ol>
-      <div id="board-me" class="me pinned" hidden></div>
-      <p id="board-foot" class="foot"></p>
+      <div id="board-me" class="row-me me" hidden></div>
+      <div class="board-foot">
+        <p id="board-gap" class="gap"></p>
+        <p id="board-empty" class="empty" hidden>The board still dey empty. Bring your people come.</p>
+        <form id="board-join" class="join" autocomplete="off" hidden>
+          <input id="join-name" type="text" maxlength="20" placeholder="Your name for the board" enterkeyhint="done" autocapitalize="words" spellcheck="false" aria-label="Your name for the board">
+          <button type="submit">Join</button>
+        </form>
+        <p id="join-msg" class="join-msg" role="status"></p>
+        <button id="board-challenge" class="btn challenge">Challenge a friend</button>
+        <p id="board-reset" class="reset"></p>
+      </div>
+      <div class="ankara bottom" aria-hidden="true"></div>
     </section>
 
     <div id="toast" role="status"></div>

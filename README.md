@@ -13,8 +13,9 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 - Hit the clothes, a bedpost, the coil or its smoke, or the floor, and Amos crashes.
 - **NEPA brings light.** Every so often the power comes back. The bulb flickers, someone shouts "Up NEPA!", the room lights up, the sleeper half-wakes and the fan blows gusts that push Amos up and down. Survive until the power cuts again ("NEPA Took Light!") for **+3 Bites**.
 - After your first 20 Bites, the game speeds up and the gaps narrow as your score climbs.
-- After a crash, tap **Fly again** to restart, or **Share score** to send your score to friends. When you beat your best, **Share my score** becomes the big button instead.
-- **Leaderboard.** Type a name on the game over screen to post your score. After that, every round posts itself. There are two boards: **This week** (starts over every Monday, 12am Lagos time) and **All time**. The trophy on the title screen opens them too.
+- After a crash, tap **Fly again** to restart. It's always in the same spot, so you can tap it without looking. **Share score** sends your score to friends, and **Leaderboard** opens the board.
+- Beat your best and a **New best!** strip appears above your score, with its own **Share score** button.
+- **Leaderboard.** The first time you set a new best, the game asks for a name to put on the board. After that, every new best posts itself. There are two boards: **This week** (starts over every Monday, 12am Lagos time) and **All time**. The trophy on the title screen opens them too.
 
 ### Keys
 
@@ -67,7 +68,7 @@ src/
   sprites.js      asset table, loader, hitboxes, outlines, obstacle cropping
   audio.js        Web Audio: synthesised effects, recorded voice lines, mute
   config.js       every tunable number in one place
-  ui.js           HTML game over card (score, share, name, rank) and the leaderboard
+  ui.js           HTML game over card (the calendar page) and the leaderboard (the WANTED poster)
   online.js       talks to the leaderboard API; keeps the player's name and key
 worker/
   index.js        Cloudflare Worker: the leaderboard API under /api/, static files otherwise
@@ -75,7 +76,7 @@ migrations/       database tables (Cloudflare D1)
 wrangler.jsonc    Worker settings: name, domain, static files, database
 assets/
   sprites/        Amos's wing-flap strip and dazed still
-  images/         room, sleeper, fan, obstacles, logo, link preview
+  images/         room, sleeper, fan, obstacles, logo, link preview, Ankara edging tile
   audio/          recorded voice lines
 ```
 
@@ -135,16 +136,63 @@ cd tools; npm install; node record-clip.js
 
 ## Leaderboard
 
-The leaderboard runs in the same Cloudflare Worker that serves the game ([`worker/index.js`](worker/index.js)), with a Cloudflare D1 database called `amos-kito` ([`wrangler.jsonc`](wrangler.jsonc)).
+The leaderboard runs in the same Cloudflare Worker that serves the game ([`worker/index.js`](worker/index.js)), with a Cloudflare D1 database called `amos-kito` ([`wrangler.jsonc`](wrangler.jsonc)). The screens are HTML laid over the canvas ([`src/ui.js`](src/ui.js)).
 
-- **Accounts are a name only.** The first post claims the name (2 to 16 letters, numbers or spaces, unique, a short blocklist of rude words) and gives the phone a secret key, kept in localStorage. Only a hash of the key is stored. No email or password, so clearing the browser's data, or switching phones, means picking a new name.
-- **Scores are checked, lightly.** Each round asks the server for a round id when it starts. A score is accepted only with an unused round id, and only if it's possible in the round's real length (`MAX_RATE` Bites per second plus `RATE_SLACK`, at the top of the worker). That stops scores typed into the address bar, but not someone who rewrites the game in their browser. Delete a bad entry by hand:
+### Game over screen
+
+The card is a page from the wall calendar in the bedroom, with dazed Amos crashed on top. Its buttons are pinned to the bottom of the card, so **Fly again** is in exactly the same place, size and style every time. Only the middle of the card changes:
+
+| Round | Middle of the card |
+| --- | --- |
+| Ordinary crash | "You no see road?!", the crash line, the score, your best |
+| New best, no name yet, first time | The **New best!** strip with **Share score**, the score, and the name box |
+| New best, name saved | The strip, the score, and "Posted. You're #3 this week." |
+| New best, no name, asked before | The strip and the score; no name box |
+
+The name box only ever appears once (`amoskito.askedName` in localStorage). Players who skipped it can put a name down from the leaderboard instead. **Fly again** ignores taps for a moment after the card appears, so a tap meant for the game doesn't restart by accident.
+
+With a name saved, a new best posts itself. A round that beats this week's posted best (but not your all-time best) is posted quietly, so the weekly board stays right.
+
+### Leaderboard screen
+
+An old WANTED poster: "Most wanted mosquitoes this week" or "of all time". The top three stand on a gold, silver and bronze podium. Your own row is red; when it's scrolled out of sight, it sticks to the bottom of the list, and when you're outside the top 50 it's pinned under the list with your rank. Under it: how far you are behind the next person up ("47 bites behind Tunde"). **Challenge a friend** opens the share sheet with your score and https://amoskito.app/. While the board has fewer than 5 names, it says "The board still dey empty. Bring your people come." above that button.
+
+The Ankara edging on both cards is a small tile cut from the sleeper's wrapper and mirrored so it repeats seamlessly (`assets/images/ankara_tile.webp`, 3 KB).
+
+### Accounts
+
+A name only. The name claims a spot and gives the phone a secret key, kept in localStorage. Only a hash of the key is stored. No email or password, so clearing the browser's data, or switching phones, means picking a new name.
+
+Names must be 2 to 20 characters: letters, numbers, spaces and `. , ' - _ ! ? &`. They can't contain "(you)" (the board uses that to mark your row), can't match an existing name ignoring case, spaces and punctuation ("Ade." and "ADE" clash), and are checked against lists of swear words and slurs, including Pidgin and Yoruba ones, with look-alike spellings undone ("f.u.c.k", "fuuuck", "n1gg3r"). The lists are at the top of the worker; words that hide inside real names (Dickson, Hancock, Fagbemi, Niger Delta) are only blocked as whole words, or not at all.
+
+### Score checks
+
+1. When a round starts, the game asks the server for a **run token**. The server stores it with its own clock time.
+2. A score must come with that token. Each token works once and expires after 6 hours.
+3. The server works out how long the round lasted and refuses any score above what's possible in that time. The limit is one setting, `SCORE_LIMIT` at the top of [`worker/index.js`](worker/index.js): one obstacle pair per 1.4 s, plus 3 Bites per NEPA event (the first possible at 13 s, then at most one per 25 s), times a 1.5 margin for the speed-up, plus 5. For example, a 60 s round can claim at most 81 Bites; a perfect one gets about 59.
+4. Submissions are rate-limited per account (12 a minute, 300 an hour) and per IP address (60 a minute), and new names per IP address (30 an hour). The per-IP limits are generous because Nigerian mobile networks put many phones behind one address. They're in `RATE_LIMITS`.
+
+This stops scores sent by hand or replayed, but not someone who rewrites the game in their own browser and plays at a believable pace.
+
+Every refusal is written to the `rejections` table, with the reason, the player, a hash of the IP address (not the address), the score and how long the round lasted. To see whether anyone is trying to cheat:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT reason, COUNT(*) AS n FROM rejections GROUP BY reason"
+```
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT datetime(at/1000,'unixepoch') AS time, reason, score, round(seconds) AS secs, detail, (SELECT name FROM players WHERE id = player_id) AS name FROM rejections ORDER BY at DESC LIMIT 30"
+```
+
+Reasons: `too_high` (score impossible for the round's length), `bad_run` (unknown or reused token), `no_run`, `old_run`, `bad_score` (not a whole number), `rate_player`, `rate_ip`, `rate_name`, `name_blocked`. A few `bad_run` or `too_high` now and then can be flaky connections; many from one player or IP hash is someone trying.
+
+Delete a bad entry by hand:
 
 ```powershell
 npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE player_id = (SELECT id FROM players WHERE name = 'Bad Name')"
 ```
 
-- **Recording mode** (`?record=1`) leaves out the HTML card, so promo clips keep the canvas-drawn game over screen.
+**Recording mode** (`?record=1`) leaves out the HTML screens, so promo clips keep the canvas-drawn game over screen.
 
 If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing:
 

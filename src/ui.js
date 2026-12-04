@@ -19,6 +19,17 @@ function el(tag, cls, text) {
   return e;
 }
 
+// Shrink a one-line heading until it fits its box (handwriting fonts differ
+// a lot in width between phones).
+function fitText(node, max) {
+  let size = max;
+  node.style.fontSize = `${size}px`;
+  while (node.scrollWidth > node.clientWidth && size > 20) {
+    size -= 1;
+    node.style.fontSize = `${size}px`;
+  }
+}
+
 // When this week's board starts over (Monday 00:00 Lagos time).
 function resetText(at) {
   if (!at) return '';
@@ -32,15 +43,15 @@ export class Ui {
     this.game = game;
     this.root = $('#ui');
     this.over = $('#over');
+    this.card = $('#over .cal');
     this.board = $('#board');
     this.trophy = $('#trophy');
     this.toastEl = $('#toast');
     this.period = 'week';
-    this.result = null;   // this round's posting result
     this.boardReq = 0;
 
     this.trophy.addEventListener('click', () => this.openBoard());
-    this.over.addEventListener('click', (e) => this.onCardClick(e));
+    this.card.addEventListener('click', (e) => this.onCardClick(e));
     $('#post-form').addEventListener('submit', (e) => {
       e.preventDefault();
       this.register();
@@ -50,6 +61,11 @@ export class Ui {
     for (const tab of this.board.querySelectorAll('[data-period]')) {
       tab.addEventListener('click', () => this.loadBoard(tab.dataset.period));
     }
+    $('#board-challenge').addEventListener('click', () => this.challenge());
+    $('#board-join').addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.joinFromBoard();
+    });
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !this.board.hidden) this.closeBoard();
     });
@@ -76,33 +92,41 @@ export class Ui {
   }
 
   // ---- Game over card ----
+  //
+  // Same frame every time: dazed Amos, the headline, the line, the score and
+  // the pinned buttons. A new best adds the celebration strip; the name box
+  // or the "Posted" line appear only around a new best.
 
   showGameOver({ score, best, newBest, line, run }) {
     this.run = run;
     this.score = score;
-    this.result = null;
-    $('.line', this.over).textContent = line || '';
-    $('.num', this.over).textContent = fmt(score);
-    $('.unit', this.over).textContent = score === 1 ? 'Bite' : 'Bites';
-    const bestEl = $('.best', this.over);
-    bestEl.textContent = newBest ? 'New best!' : `Best: ${fmt(best)}`;
-    bestEl.classList.toggle('new', newBest);
+    const card = $('.cal', this.over);
+    $('.line', card).textContent = line || '';
+    $('.num', card).textContent = fmt(score);
+    $('.unit', card).textContent = score === 1 ? 'Bite' : 'Bites';
+    $('.newbest', card).hidden = !newBest;
+    card.classList.toggle('nb', newBest);
+    $('.nb-num', card).textContent = fmt(score);
+    $('.nb-unit', card).textContent = score === 1 ? 'Bite' : 'Bites';
+    const bestEl = $('.best', card);
+    bestEl.textContent = `Best: ${fmt(best)}`;
+    bestEl.hidden = newBest; // the strip already says it
+    $('#post-error').textContent = '';
 
-    // A new best makes sharing the main button; otherwise it's flying again.
-    const primary = $('#btn-primary');
-    const secondary = $('#btn-secondary');
-    primary.dataset.act = newBest ? 'share' : 'again';
-    primary.textContent = newBest ? 'Share my score' : 'Fly again';
-    primary.classList.toggle('share', newBest);
-    secondary.dataset.act = newBest ? 'again' : 'share';
-    secondary.textContent = newBest ? 'Fly again' : 'Share score';
-
-    this.over.classList.toggle('celebrate', newBest);
     this.over.hidden = false;
     this.lockButtons();
+    fitText($('.headline', card), 33);
 
-    if (online.player) this.submit();
-    else this.showPostState(score > 0 ? 'form' : 'empty');
+    if (online.player) {
+      if (newBest) this.submit(true);
+      else if (score > online.weekBest()) this.submit(false); // keeps this week's board right, quietly
+      else this.showPostState('none');
+    } else if (newBest && !online.askedForName()) {
+      online.markAskedForName(); // the name box shows once, ever
+      this.showPostState('form');
+    } else {
+      this.showPostState('none');
+    }
   }
 
   hideGameOver() {
@@ -111,13 +135,13 @@ export class Ui {
     if (document.activeElement === input) input.blur();
   }
 
-  // Ignore the restart buttons for a moment, so a tap meant for the game
-  // doesn't land on them as the card appears.
+  // Ignore "Fly again" for a moment, so a tap meant for the game doesn't land
+  // on it as the card appears (the game has the same lock for taps elsewhere).
   lockButtons() {
-    const btns = this.over.querySelectorAll('[data-act="again"]');
-    btns.forEach((b) => { b.disabled = true; });
+    const btn = $('#btn-again');
+    btn.disabled = true;
     clearTimeout(this.lockTimer);
-    this.lockTimer = setTimeout(() => btns.forEach((b) => { b.disabled = false; }), 350);
+    this.lockTimer = setTimeout(() => { btn.disabled = false; }, 350);
   }
 
   onCardClick(e) {
@@ -129,49 +153,39 @@ export class Ui {
     else if (act === 'board') this.openBoard();
   }
 
-  // form: name entry | empty: nothing to post | posting | posted | error
-  showPostState(state, info = {}) {
-    const box = $('#post');
-    box.dataset.state = state;
+  // none | form | posting | posted | error
+  showPostState(state, text = '') {
+    $('#post').dataset.state = state;
     const status = $('#post-status');
-    const who = $('#post-who');
-    who.textContent = online.player ? `Playing as ${online.player.name}` : '';
-    status.className = 'status';
-    if (state === 'empty') status.textContent = 'Get at least 1 Bite to post your score.';
-    else if (state === 'posting') status.textContent = 'Posting your score…';
+    status.className = 'when-status status';
+    if (state === 'posting') status.textContent = 'Posting your new best…';
+    else if (state === 'posted') status.textContent = text;
     else if (state === 'error') {
-      status.textContent = info.message || 'Could not post your score.';
+      status.textContent = text;
       status.classList.add('bad');
-    } else if (state === 'posted') {
-      const r = info.result;
-      status.textContent = '';
-      if (r && (r.week || r.all)) {
-        const parts = [];
-        if (r.week) parts.push(`#${fmt(r.week.rank)} this week`);
-        if (r.all) parts.push(`#${fmt(r.all.rank)} all time`);
-        const strong = el('strong', '', parts.join(' · '));
-        status.append(strong);
-        if (info.note) status.append(el('span', 'note', info.note));
-      } else {
-        status.textContent = info.note || 'Your name is on the board. Get some Bites!';
-      }
-    }
+    } else status.textContent = '';
   }
 
-  async submit() {
-    this.showPostState('posting');
+  // "Posted. You're #3 this week."
+  postedText(result) {
+    if (result && result.week) return `Posted. You're #${fmt(result.week.rank)} this week.`;
+    if (result && result.all) return `Posted. You're #${fmt(result.all.rank)} all time.`;
+    return 'Posted.';
+  }
+
+  // Post this round. `show`: a new best, so say how it went; otherwise quiet.
+  async submit(show) {
+    if (show) this.showPostState('posting');
     const run = await this.run;
     if (!run) {
-      this.showPostState('error', { message: 'Leaderboard is offline. Your best is saved on this phone.' });
+      if (show) this.showPostState('error', 'Leaderboard is offline. Your best is saved on this phone.');
       return;
     }
     try {
       const result = await online.submit(run, this.score);
-      this.result = result;
-      this.showPostState('posted', { result });
+      if (show) this.showPostState('posted', this.postedText(result));
     } catch (e) {
-      if (!online.player) this.showPostState(this.score > 0 ? 'form' : 'empty');
-      else this.showPostState('error', { message: e.message });
+      if (show) this.showPostState('error', `Not posted: ${e.message}`);
     }
   }
 
@@ -187,36 +201,34 @@ export class Ui {
       return;
     }
     btn.disabled = true;
-    btn.textContent = 'Posting…';
     try {
       const run = await this.run;
       const d = await online.register(name, run, this.score);
       input.blur();
-      this.result = d.result;
-      this.showPostState('posted', {
-        result: d.result,
-        note: d.scoreError || (run ? '' : 'Name saved. This score couldn’t be posted (offline).'),
-      });
+      if (d.result) this.showPostState('posted', this.postedText(d.result));
+      else this.showPostState('error', `Name saved. Score not posted: ${d.scoreError || 'leaderboard offline'}`);
     } catch (e) {
       err.textContent = e.message;
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Post score';
     }
   }
 
-  // ---- Leaderboard ----
+  // ---- Leaderboard (the WANTED poster) ----
 
   openBoard() {
     this.board.hidden = false;
     $('#board-backdrop').hidden = false;
     this.trophy.hidden = true;
+    $('#join-msg').textContent = '';
     this.loadBoard(this.period);
   }
 
   closeBoard() {
     this.board.hidden = true;
     $('#board-backdrop').hidden = true;
+    const input = $('#join-name');
+    if (document.activeElement === input) input.blur();
   }
 
   async loadBoard(period) {
@@ -224,12 +236,20 @@ export class Ui {
     for (const tab of this.board.querySelectorAll('[data-period]')) {
       tab.setAttribute('aria-selected', String(tab.dataset.period === period));
     }
+    fitText($('#board-title'), 44);
+    $('#board-sub').textContent = period === 'week'
+      ? 'Most wanted mosquitoes this week'
+      : 'Most wanted mosquitoes of all time';
+    const podium = $('#board-podium');
     const list = $('#board-list');
     const meRow = $('#board-me');
-    const foot = $('#board-foot');
-    list.replaceChildren(el('li', 'msg', 'Loading…'));
+    podium.hidden = true;
     meRow.hidden = true;
-    foot.textContent = '';
+    $('#board-empty').hidden = true;
+    $('#board-gap').textContent = '';
+    $('#board-reset').textContent = '';
+    $('#board-join').hidden = true;
+    list.replaceChildren(el('li', 'msg', 'Loading…'));
     const req = ++this.boardReq;
     let d;
     try {
@@ -239,34 +259,108 @@ export class Ui {
       return;
     }
     if (req !== this.boardReq) return; // a newer tab was picked meanwhile
+    this.boardData = d;
 
-    if (!d.entries.length) {
-      list.replaceChildren(el('li', 'msg', period === 'week'
-        ? 'No scores yet this week. Be the first!'
-        : 'No scores yet. Be the first!'));
-    } else {
-      list.replaceChildren(...d.entries.map((r) => this.row(r)));
-      const mine = list.querySelector('.me');
-      if (mine) mine.scrollIntoView({ block: 'nearest' });
+    // Top three on the podium, the rest in the list.
+    const top = d.entries.slice(0, 3);
+    if (top.length) {
+      podium.replaceChildren(...[top[1], top[0], top[2]].map((r, i) => this.step(r, [2, 1, 3][i])));
+      podium.hidden = false;
     }
-    // Your own rank, pinned under the list when you're outside the top 50.
-    if (d.me && !d.entries.some((r) => r.me)) {
-      meRow.replaceChildren(...this.row({ rank: d.me.rank, name: d.me.name, score: d.me.score, me: true }).childNodes);
+    list.replaceChildren(...d.entries.slice(3).map((r) => this.row(r)));
+
+    // Your own row, pinned at the bottom when you're outside the top 50.
+    // (Inside the top 50, your row in the list sticks to the bottom edge instead.)
+    const me = d.me;
+    if (me && me.rank && !d.entries.some((r) => r.me)) {
+      meRow.replaceChildren(...this.row({ rank: me.rank, name: me.name, score: me.score, me: true }).childNodes);
       meRow.hidden = false;
     }
-    if (period === 'week') foot.textContent = resetText(d.resetsAt);
-    else if (!online.player) foot.textContent = 'Post a score from the game over screen to join.';
+    $('#board-gap').textContent = this.gapText(me);
+
+    if (d.entries.length < 5) $('#board-empty').hidden = false;
+    $('#board-join').hidden = !!online.player;
+    if (period === 'week') $('#board-reset').textContent = resetText(d.resetsAt);
+  }
+
+  // "47 bites behind Tunde"
+  gapText(me) {
+    if (!online.player) return '';
+    if (!me || !me.rank) {
+      return this.period === 'week' ? 'No score this week yet.' : 'No score yet.';
+    }
+    if (!me.above) return `You're #1. Nobody fit catch you!`;
+    const gap = me.above.score - me.score;
+    if (gap === 0) return `#${fmt(me.rank)} · level with ${me.above.name}, but they got there first`;
+    return `#${fmt(me.rank)} · ${fmt(gap)} ${gap === 1 ? 'bite' : 'bites'} behind ${me.above.name}`;
+  }
+
+  // One podium place: name, score, and a gold, silver or bronze block.
+  step(r, place) {
+    const col = el('div', `step p${place}${r && r.me ? ' me' : ''}`);
+    if (!r) {
+      col.classList.add('vacant');
+      col.append(el('span', 'who', '—'), el('span', 'pts', ''), el('span', 'block', String(place)));
+      return col;
+    }
+    col.append(
+      el('span', 'who', r.me ? `${r.name} (you)` : r.name),
+      el('span', 'pts', fmt(r.score)),
+      el('span', 'block', String(place)),
+    );
+    return col;
   }
 
   row(r) {
     const li = el('li', r.me ? 'me' : '');
-    const medal = r.rank <= 3 ? ` medal m${r.rank}` : '';
     li.append(
-      el('span', `rank${medal}`, String(r.rank)),
+      el('span', 'rank', `#${fmt(r.rank)}`),
       el('span', 'name', r.me ? `${r.name} (you)` : r.name),
       el('span', 'pts', fmt(r.score)),
     );
     return li;
+  }
+
+  // Share sheet with a challenge: "I don get 42 Bites for Amos Kito..."
+  challenge() {
+    const d = this.boardData;
+    const mine = d && d.me && d.me.score ? d.me.score : this.game.best;
+    const text = mine > 0
+      ? `I don get ${fmt(mine)} ${mine === 1 ? 'Bite' : 'Bites'} for Amos Kito. Oya, beat me if you fit! https://amoskito.app/`
+      : 'Amos Kito no easy o! Come try am, make we see who go get more Bites: https://amoskito.app/';
+    if (navigator.share) {
+      navigator.share({ text }).catch((e) => {
+        if (!e || e.name !== 'AbortError') this.game.copyShare(text, '');
+      });
+    } else {
+      this.game.copyShare(text, '');
+    }
+  }
+
+  // Put a name down from the poster, for players who skipped the name box.
+  async joinFromBoard() {
+    const input = $('#join-name');
+    const msg = $('#join-msg');
+    const name = input.value.replace(/\s+/g, ' ').trim();
+    msg.className = 'join-msg bad';
+    if (name.length < 2) {
+      msg.textContent = 'Name must be at least 2 characters';
+      return;
+    }
+    const btn = $('#board-join button');
+    btn.disabled = true;
+    try {
+      await online.claimName(name);
+      input.blur();
+      input.value = '';
+      msg.className = 'join-msg';
+      msg.textContent = `Saved, ${online.player.name}. Your next new best goes up by itself.`;
+      this.loadBoard(this.period);
+    } catch (e) {
+      msg.textContent = e.message;
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   // ---- Toast ----
