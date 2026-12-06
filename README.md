@@ -59,10 +59,10 @@ Then open http://localhost:8787.
 
 ```
 index.html        page, title and link-preview tags
-style.css         full-screen layout, blocks scrolling and zoom
+style.css         full-screen layout, blocks scrolling and zoom; the game over card, leaderboard and privacy note
 src/
   main.js         boot, fixed-timestep loop (60 updates/s), scaling, input
-  game.js         states (title, ready, playing, paused, dying, game over), drawing, share
+  game.js         states (title, ready, playing, paused, dying, game over), drawing, share text
   mosquito.js     Amos: flap, gravity, ceiling stop, drawing
   obstacles.js    obstacle pairs, scrolling, scoring, difficulty ramp
   nepa.js         power event, lighting, fan gusts, wind lines, banners
@@ -71,8 +71,11 @@ src/
   config.js       every tunable number in one place
   ui.js           HTML game over card (the calendar page) and the leaderboard (the WANTED poster)
   online.js       talks to the leaderboard API; keeps the player's name and key
+  sharecard.js    the score card image (a WANTED poster, 1080x1920 JPEG) for Share score
+  track.js        anonymous usage counters and the session count
+  home.js         the "add to home screen" note on the title screen
 worker/
-  index.js        Cloudflare Worker: the leaderboard API under /api/, static files otherwise
+  index.js        Cloudflare Worker: the leaderboard and usage-counter API under /api/, static files otherwise
 migrations/       database tables (Cloudflare D1)
 wrangler.jsonc    Worker settings: name, domain, static files, database
 assets/
@@ -87,6 +90,7 @@ assets/
 - **Returning players** (anyone who has scored 5 Bites in one round) see only the room, the logo, their best score and "Tap to fly". The sheet stops showing from the next visit after that round.
 - **Tap to fly** is the main action: in the logo's gold, large and gently pulsing, just above the bed.
 - Under the best score: **"#1 this week: {name}, {score} bites"** from the weekly leaderboard. Tapping it opens the leaderboard. It's hidden while this week's board is empty or the leaderboard can't be reached.
+- From the player's **3rd session**, a small paper note may ask: "Carry Amos go your home screen? One tap to play next time." with **Add** and **Not now**. See [Add to home screen](#add-to-home-screen).
 
 What the game remembers in the browser (localStorage), for each player:
 
@@ -99,6 +103,10 @@ What the game remembers in the browser (localStorage), for each player:
 | `amoskito.player` | leaderboard name and secret key |
 | `amoskito.weekBest` | best posted this week |
 | `amoskito.muted` | sound off |
+| `amoskito.device` | the anonymous device ID (a random UUID) for the usage counters |
+| `amoskito.session` | how many sessions so far, and when the player was last here |
+| `amoskito.homePrompt` | how often the home screen note has shown, when it may show again, and whether it's done |
+| `amoskito.trackLocal` | testing only: set to `1` to send usage counters from localhost |
 
 The sheet's position and size, the 5-Bite threshold, the "Tap to fly" position and the fan hint's text and timing are in the "Title screen" block of [`src/config.js`](src/config.js).
 
@@ -154,6 +162,8 @@ If the address ever changes, update all of those, and the `routes` entry in `wra
 cd tools; npm install; node record-clip.js
 ```
 
+It records in a visible browser window, because a visible window records more smoothly than a hidden one. Add `--headless` to hide the window.
+
 `tools/` is kept off the live site by `.assetsignore`.
 
 ## Leaderboard
@@ -177,17 +187,21 @@ With a name saved, a new best posts itself. A round that beats this week's poste
 
 ### Leaderboard screen
 
-An old WANTED poster: "Most wanted mosquitoes this week" or "of all time". The top three stand on a gold, silver and bronze podium. Your own row is red; when it's scrolled out of sight, it sticks to the bottom of the list, and when you're outside the top 50 it's pinned under the list with your rank. Under it: how far you are behind the next person up ("47 bites behind Tunde"). **Challenge a friend** opens the share sheet with your score and https://amoskito.app/. While the board has fewer than 5 names, it says "The board still dey empty. Bring your people come." above that button.
+An old WANTED poster: "Most wanted mosquitoes this week" or "of all time". The top three stand on a gold, silver and bronze podium. Your own row is red; when it's scrolled out of sight, it sticks to the bottom of the list, and when you're outside the top 50 it's pinned under the list with your rank. Under it: how far you are behind the next person up ("47 bites behind Tunde"). **Challenge a friend** opens the share sheet with your score and https://amoskito.app/. While the board has fewer than 5 names, it says "The board still dey empty. Bring your people come." above that button. If you have no name yet, a **Join** box sits above the button too: it claims a name without a score, and your next new best posts itself. On the This week tab, the line under the button says when the board resets (Monday, 12am Lagos time).
 
-At the bottom, **Privacy: what we keep** opens a short note: what is stored (a display name, a hashed key, scores, a hashed IP address for abuse checks), what isn't (no email, phone number or password), and how to ask for a name to be removed.
+The poster's footer, from top to bottom: the gap line, the empty-board message, the Join box, **Challenge a friend**, the reset line, and the privacy link. Its spacing rules in `style.css` start with `#board .board-foot`. That is on purpose: `#ui p { margin: 0 }` would otherwise win and squash the text lines together.
 
-Removal requests go to the contact email in the privacy note (in [`index.html`](index.html), inside `<section id="privacy">`).
+At the bottom, **Privacy: what we keep** opens a short note: what is stored (a display name, a hashed key, scores, a hashed IP address for abuse checks, and the anonymous device ID with what it counts), what isn't (no email, phone number or password, no outside analytics), and how to ask for a name to be removed.
+
+Removal requests go to banjezamai@gmail.com, the contact email in the privacy note. To change it, edit both the link and its text in [`index.html`](index.html), inside `<section id="privacy">`.
 
 To remove a player who asks, delete their scores, then their name:
 
 ```powershell
 npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM rejections WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM players WHERE name = 'Their Name'"
 ```
+
+The device ID isn't linked to a name, so there's nothing in `events` to delete for a removal request.
 
 The Ankara edging on both cards is a small tile cut from the sleeper's wrapper and mirrored so it repeats seamlessly (`assets/images/ankara_tile.webp`, 3 KB).
 
@@ -224,7 +238,7 @@ Delete a bad entry by hand:
 npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE player_id = (SELECT id FROM players WHERE name = 'Bad Name')"
 ```
 
-**Recording mode** (`?record=1`) leaves out the HTML screens, so promo clips keep the canvas-drawn game over screen.
+**Recording mode** (`?record=1`) leaves out the HTML screens, so promo clips keep the canvas-drawn game over screen. It also sends no usage counters, counts no sessions and never shows the home screen note.
 
 If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing:
 
@@ -232,9 +246,100 @@ If you change the tables, add a new file to `migrations/` and apply it to the li
 npx wrangler d1 migrations apply amos-kito --remote
 ```
 
+## Sharing a score
+
+**Share score** (on the game over card, and in the New best! strip) shares an image, not just a link: a **score card** drawn on an offscreen canvas by [`src/sharecard.js`](src/sharecard.js).
+
+- 1080x1920 portrait, the size of a WhatsApp Status.
+- An old WANTED poster: aged paper with Ankara edging, "WANTED" at the top, dazed Amos large in the middle, the player's name (or "This mosquito" without one), "New best!" above the score when it is one, the score as "{n} BITES" in big red letters, and at the bottom, in a gold box, "Beat my score at amoskito.app".
+- It waits for the fonts before drawing, and is saved as a JPEG under 300 KB (the quality steps down until it fits; a card is usually about 260 KB).
+- It's made in the background half a second after the game over card appears, so it's ready when Share is tapped (browsers only open the share sheet straight after a tap). Saving a name on the card makes it again with the name.
+
+Where the phone can share files (`navigator.canShare({ files })`, most phones), the share sheet gets the image and this text: "Amos Kito survived {n} obstacles. This mosquito no gree sleep. Beat my score! https://amoskito.app/". Elsewhere (most computers), the image downloads, the text is copied, and a toast says "Image saved. Share text copied."
+
+**Challenge a friend** on the leaderboard still shares text only.
+
+The card's size, the 300 KB limit and the "This mosquito" fallback are in the "Score card image" block of [`src/config.js`](src/config.js); its layout and colours are at the top of `src/sharecard.js`.
+
+## Add to home screen
+
+A small paper note on the title screen, like the "Notice to all mosquitoes" sheet: "Carry Amos go your home screen? One tap to play next time." with **Add** and **Not now**.
+
+- It shows only on the **title screen**, never during play or on the game over screen. Tapping the room behind it still starts a round, and the note goes away.
+- Only from the player's **3rd session** (a new session starts after 30 minutes away; see [Usage counters](#usage-counters)).
+- Never when the game is already running from the home screen (`display-mode: standalone`, or `navigator.standalone` on iPhone).
+- **Android and other browsers with `beforeinstallprompt`**: the game keeps the browser's install event, shows the note when it arrives, and **Add** opens the browser's own install dialog. Browsers without that event (and not iPhone) never see the note, since Add couldn't do anything there.
+- **iPhone and iPad**: **Add** turns the note into short steps: tap the Share button, then "Add to Home Screen", with an **OK** button.
+- After **Not now** (or saying no in the browser's dialog, or the iPhone steps), it waits **14 days** before showing again. It shows **at most twice** in all, and never again once the game is installed.
+
+The text, the session threshold, the waiting period and the 2-show limit are in `HOME_PROMPT` in [`src/config.js`](src/config.js).
+
+## Usage counters
+
+Simple counts of how the game is used, kept in our own Worker and database. No outside analytics service.
+
+- On the first visit the phone makes a random **device ID** (a UUID) and keeps it in localStorage. The counters carry only that ID: no IP address, name or anything else about the player. (The Worker's rate-limit table briefly holds a count per device ID per minute and per day, then sweeps it.)
+- A **session** starts on load, or on coming back to the tab, after 30 minutes away (`SESSION_GAP_MIN`). The session count also decides when the home screen note may show.
+- Events go to `POST /api/events` in small batches (every 10 events or 10 seconds), and with `navigator.sendBeacon` when the page is hidden or closed. Each device may send 20 batches a minute and 500 a day (`RATE_LIMITS` in the worker). Unknown events and labels are dropped.
+- **Nothing is sent from localhost or from recording mode** (`?record=1`). To test sending on your computer, run `localStorage.setItem('amoskito.trackLocal', '1')` in the browser console.
+
+| Event | Number | Label |
+| --- | --- | --- |
+| `visit` | | once per session |
+| `round_start` | | |
+| `round_end` | the score | |
+| `new_best` | the score | |
+| `share_tap` | the score | `game_over`, `new_best` (the strip) or `challenge` (leaderboard) |
+| `share_done` | the score | `sheet` (share sheet finished), `download` (image saved, text copied) or `challenge` |
+| `name_saved` | | `game_over` or `board` |
+| `home_prompt_shown` | | `native` or `ios` |
+| `home_prompt_accepted` | | `native` or `ios` (tapped Add) |
+| `home_prompt_dismissed` | | `native` or `ios` (Not now), `native_dialog` (said no in the browser's dialog) |
+| `app_installed` | | |
+
+The tables are `events` (Lagos day, device ID, event, number, label) and `devices` (each device's first Lagos day), from [`migrations/0003_events.sql`](migrations/0003_events.sql). Days are stored as day numbers; `date(day * 86400, 'unixepoch')` turns one into a date.
+
+There's no stats page. Paste these instead (`--remote` reads the live database; `--local` reads the copy `wrangler dev` uses). Each lists the last 30 days, newest first.
+
+**Visitors per day** (devices seen that day, how many were new, and sessions):
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT date(e.day * 86400, 'unixepoch') AS date, COUNT(DISTINCT e.device_id) AS visitors, COUNT(DISTINCT CASE WHEN d.first_day = e.day THEN e.device_id END) AS new_visitors, SUM(e.name = 'visit') AS sessions FROM events e JOIN devices d ON d.id = e.device_id GROUP BY e.day ORDER BY e.day DESC LIMIT 30"
+```
+
+**Rounds per visitor per day**:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT date(day * 86400, 'unixepoch') AS date, SUM(name = 'round_start') AS rounds, COUNT(DISTINCT device_id) AS visitors, ROUND(1.0 * SUM(name = 'round_start') / COUNT(DISTINCT device_id), 1) AS rounds_per_visitor FROM events GROUP BY day ORDER BY day DESC LIMIT 30"
+```
+
+**Share rate** (finished shares per round, and where the Share taps came from):
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT date(day * 86400, 'unixepoch') AS date, SUM(name = 'round_end') AS rounds, SUM(name = 'share_tap') AS taps, SUM(name = 'share_done') AS shares, ROUND(1.0 * SUM(name = 'share_done') / NULLIF(SUM(name = 'round_end'), 0), 3) AS shares_per_round, SUM(name = 'share_tap' AND detail = 'game_over') AS from_game_over, SUM(name = 'share_tap' AND detail = 'new_best') AS from_new_best, SUM(name = 'share_tap' AND detail = 'challenge') AS from_challenge FROM events GROUP BY day ORDER BY day DESC LIMIT 30"
+```
+
+**Names saved** (on the game over card or from the leaderboard):
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT date(day * 86400, 'unixepoch') AS date, COUNT(*) AS names_saved, SUM(detail = 'game_over') AS on_game_over, SUM(detail = 'board') AS on_leaderboard FROM events WHERE name = 'name_saved' GROUP BY day ORDER BY day DESC LIMIT 30"
+```
+
+**Day-1 and day-7 return rates**, by the day devices were first seen: how many came back exactly 1 day and 7 days later. A percentage stays empty until that day has come:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "WITH t AS (SELECT CAST((strftime('%s', 'now') + 3600) / 86400 AS INTEGER) AS today), c AS (SELECT d.first_day, EXISTS (SELECT 1 FROM events e WHERE e.device_id = d.id AND e.day = d.first_day + 1) AS d1, EXISTS (SELECT 1 FROM events e WHERE e.device_id = d.id AND e.day = d.first_day + 7) AS d7 FROM devices d) SELECT date(first_day * 86400, 'unixepoch') AS first_seen, COUNT(*) AS new_devices, SUM(d1) AS back_day_1, CASE WHEN first_day + 1 <= (SELECT today FROM t) THEN ROUND(100.0 * SUM(d1) / COUNT(*), 1) END AS day_1_pct, SUM(d7) AS back_day_7, CASE WHEN first_day + 7 <= (SELECT today FROM t) THEN ROUND(100.0 * SUM(d7) / COUNT(*), 1) END AS day_7_pct FROM c GROUP BY first_day ORDER BY first_day DESC LIMIT 30"
+```
+
+**Home screen note results** (all time):
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT name, detail, COUNT(*) AS times, COUNT(DISTINCT device_id) AS devices FROM events WHERE name IN ('home_prompt_shown', 'home_prompt_accepted', 'home_prompt_dismissed', 'app_installed') GROUP BY name, detail ORDER BY name, detail"
+```
+
 ## Size
 
-A player downloads about 550 KB in total (code, art and voice lines), well under the 2 MB budget for loading quickly over mobile data.
+A player downloads about 570 KB in total (code, art and voice lines), well under the 2 MB budget for loading quickly over mobile data.
 
 ## Credits
 

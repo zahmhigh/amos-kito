@@ -6,6 +6,7 @@ import { Obstacles } from './obstacles.js';
 import { Nepa } from './nepa.js';
 import { audio } from './audio.js';
 import { online } from './online.js';
+import { track } from './track.js';
 import { ASSETS, drawAsset, drawThumb, boxesOverlap, hasImage } from './sprites.js';
 
 const W = CONFIG.WIDTH;
@@ -49,13 +50,13 @@ function saveBest(v) {
 const RESTART_BTN = { x: W / 2 - 90, y: 494, w: 180, h: 56 };
 const SHARE_BTN = { x: W / 2 - 90, y: 558, w: 180, h: 44 };
 
-function shareMessage(score) {
+export function shareMessage(score) {
   const n = `${score} obstacle${score === 1 ? '' : 's'}`;
   return CONFIG.SHARE_TEXT.replace('{n}', n);
 }
 
 // Copy text without the async Clipboard API (older browsers, non-HTTPS).
-function legacyCopy(text) {
+export function legacyCopy(text) {
   try {
     const ta = document.createElement('textarea');
     ta.value = text;
@@ -115,6 +116,7 @@ export class Game {
   startPlaying() {
     this.state = 'playing';
     if (this.ui) this.run = online.startRun();
+    track('round_start');
     this.flap();
   }
 
@@ -372,6 +374,8 @@ export class Game {
       this.newBest = true;
       saveBest(this.best);
     }
+    track('round_end', this.score);
+    if (this.newBest) track('new_best', this.score);
     if (this.ui) {
       this.ui.showGameOver({
         score: this.score,
@@ -398,7 +402,7 @@ export class Game {
       ctx.translate(-W / 2, -H / 2);
     }
     this.drawRoom(ctx);
-    if (this.state === 'title' && !this.veteran) this.drawNotice(ctx); // on the wall, behind Amos
+    if (this.state === 'title' && !this.veteran && !(this.ui && this.ui.homeOpen())) this.drawNotice(ctx); // on the wall, behind Amos
     this.nepa.drawWind(ctx); // behind the obstacles, so it never hides them
     this.obstacles.draw(ctx, { lit: this.nepa.isLit(), sway: this.nepa.clothesSway() });
 

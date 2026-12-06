@@ -188,6 +188,32 @@ export const CONFIG = {
   FAN_HINT_S: 2,
   FAN_HINT_Y: 92,
 
+  // --- Score card image (Share score; src/sharecard.js) ---
+  // A WANTED poster sized for WhatsApp Status, shared with SHARE_TEXT and SHARE_URL.
+  CARD_W: 1080,
+  CARD_H: 1920,
+  CARD_MAX_BYTES: 300 * 1024,  // JPEG quality steps down until the file fits
+  CARD_NO_NAME: 'This mosquito',
+
+  // --- Sessions (src/track.js) ---
+  // A new session starts on load, or on coming back, after this long away.
+  SESSION_GAP_MIN: 30,
+
+  // --- "Add to home screen" note on the title screen (src/home.js) ---
+  HOME_PROMPT: {
+    TEXT: 'Carry Amos go your home screen?',
+    SUBTEXT: 'One tap to play next time.',
+    ADD: 'Add',
+    LATER: 'Not now',
+    // iPhone has no install button, so "Add" shows how instead. {share} is the Share icon.
+    IOS_TEXT: 'Tap the Share button {share}, then “Add to Home Screen”.',
+    IOS_OK: 'OK',
+    FROM_SESSION: 3,         // first shown at the start of the 3rd session or later
+    WAIT_DAYS: 14,           // after "Not now", wait this long before showing it again
+    MAX_SHOWS: 2,            // never shown more than this many times
+    DELAY_S: 1.2,            // after the title screen appears
+  },
+
   // --- Storage ---
   BEST_KEY: 'amoskito.best',
   VETERAN_KEY: 'amoskito.scored5',  // set once a round reaches NOTICE_UNTIL_BITES

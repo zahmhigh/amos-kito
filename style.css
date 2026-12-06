@@ -625,3 +625,89 @@ canvas {
   transition: opacity 0.2s;
 }
 #toast.show { opacity: 1; }
+
+/* ---- Title screen: "add to home screen" note (src/home.js) ----
+   Cream paper taped to the wall, like the "Notice to all mosquitoes" sheet. */
+.home-note {
+  position: absolute;
+  z-index: 5;
+  left: 50px;
+  top: 246px;
+  width: 260px;
+  box-sizing: border-box;
+  padding: 18px 16px 14px;
+  transform: rotate(-1.6deg);
+  background:
+    linear-gradient(rgba(120, 90, 50, 0.12) 1px, transparent 1px) 0 58px / 100% 20px,
+    #f7efd9;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  color: #2a1d14;
+  text-align: center;
+  animation: note-in 0.25s ease-out;
+}
+@keyframes note-in {
+  from { opacity: 0; transform: translateY(10px) rotate(-1.6deg); }
+  to { opacity: 1; transform: rotate(-1.6deg); }
+}
+.home-note .tape {
+  position: absolute;
+  top: -5px;
+  width: 34px;
+  height: 13px;
+  background: rgba(230, 220, 190, 0.85);
+}
+.home-note .tape.l { left: 4px; transform: rotate(-34deg); }
+.home-note .tape.r { right: 4px; transform: rotate(34deg); }
+.home-note .hn-text {
+  font-family: "Marker Felt", "Segoe Print", "Chalkboard SE", casual, "Comic Sans MS", cursive;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.home-note .hn-sub,
+.home-note .hn-ios {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #5c4433;
+}
+.home-note .ios-share {
+  width: 20px;
+  height: 20px;
+  margin: 0 2px;
+  vertical-align: -4px;
+  color: #1a6fd6;
+}
+.home-note .hn-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.home-note .hn-actions button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: 900;
+}
+.home-note .hn-later {
+  border: 2px solid #2a1d14;
+  background: transparent;
+  color: #2a1d14;
+}
+.home-note .hn-add,
+.home-note .hn-ok {
+  border: 2px solid #2a1d14;
+  background: #ffd23f;
+  color: #2a1d14;
+  box-shadow: 0 3px 0 #2a1d14;
+}
+/* First the question; after "Add" on iPhone, the steps and an OK button. */
+.home-note .hn-ios,
+.home-note .hn-ok { display: none; }
+.home-note.steps .hn-sub,
+.home-note.steps .hn-later,
+.home-note.steps .hn-add { display: none; }
+.home-note.steps .hn-ios { display: block; }
+.home-note.steps .hn-ok { display: block; }

@@ -5,6 +5,11 @@
 // Elements with data-ui take their own taps; main.js leaves those alone.
 
 import { online } from './online.js';
+import { CONFIG } from './config.js';
+import { track } from './track.js';
+import { makeCard } from './sharecard.js';
+import { HomePrompt } from './home.js';
+import { shareMessage, legacyCopy } from './game.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -76,6 +81,7 @@ export class Ui {
       e.preventDefault();
       this.joinFromBoard();
     });
+    this.home = new HomePrompt(game, this);
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!this.privacy.hidden) this.privacy.hidden = true;
@@ -98,6 +104,12 @@ export class Ui {
     if (this.trophy.hidden === show) this.trophy.hidden = !show;
     const top = s === 'title' && this.board.hidden && !!this.topLine;
     if (this.titleTop.hidden === top) this.titleTop.hidden = !top;
+    this.home.sync();
+  }
+
+  // The "add to home screen" note is up (the wall notice steps aside for it).
+  homeOpen() {
+    return this.home.open();
   }
 
   // "#1 this week: Tunde, 70 bites" under the best score on the title screen.
@@ -143,6 +155,8 @@ export class Ui {
 
     this.over.hidden = false;
     this.lockButtons();
+    this.shareImg = null;
+    this.cardTimer = setTimeout(() => this.cardBlob().catch(() => {}), 500); // ready before Share is tapped
     fitText($('.headline', card), 33);
 
     if (online.player) {
@@ -158,6 +172,7 @@ export class Ui {
   }
 
   hideGameOver() {
+    clearTimeout(this.cardTimer);
     this.over.hidden = true;
     const input = $('#post-name');
     if (document.activeElement === input) input.blur();
@@ -177,7 +192,7 @@ export class Ui {
     if (!btn || btn.disabled) return;
     const act = btn.dataset.act;
     if (act === 'again') this.game.restart();
-    else if (act === 'share') this.game.share();
+    else if (act === 'share') this.shareCard(btn.closest('.newbest') ? 'new_best' : 'game_over');
     else if (act === 'board') this.openBoard();
   }
 
@@ -232,6 +247,9 @@ export class Ui {
     try {
       const run = await this.run;
       const d = await online.register(name, run, this.score);
+      track('name_saved', null, 'game_over');
+      this.shareImg = null;
+      this.cardBlob().catch(() => {}); // the card now carries the name
       input.blur();
       if (d.result) this.showPostState('posted', this.postedText(d.result));
       else this.showPostState('error', `Name saved. Score not posted: ${d.scoreError || 'leaderboard offline'}`);
@@ -350,6 +368,84 @@ export class Ui {
     return li;
   }
 
+  // ---- Score card (Share score) ----
+
+  // This round's card as a JPEG, made once per name/score.
+  cardBlob() {
+    const info = {
+      name: (online.player && online.player.name) || CONFIG.CARD_NO_NAME,
+      score: this.score || 0,
+      newBest: !!this.game.newBest,
+    };
+    const key = `${info.name}|${info.score}|${info.newBest}`;
+    if (!this.shareImg || this.shareImg.key !== key) {
+      const promise = makeCard(info);
+      this.shareImg = { key, promise };
+      promise.catch(() => { if (this.shareImg && this.shareImg.promise === promise) this.shareImg = null; });
+    }
+    return this.shareImg.promise;
+  }
+
+  // Share the card image with the share sheet; or save it and copy the text.
+  async shareCard(source) {
+    track('share_tap', this.score, source);
+    const text = `${shareMessage(this.score)} ${CONFIG.SHARE_URL}`;
+    let file = null;
+    try {
+      const blob = await this.cardBlob();
+      file = new File([blob], `amos-kito-${this.score}-bites.jpg`, { type: 'image/jpeg' });
+    } catch (e) {
+      file = null;
+    }
+    if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], text });
+        track('share_done', this.score, 'sheet');
+      } catch (e) {
+        if (e && e.name === 'AbortError') return; // closed the share sheet
+        this.saveAndCopy(file, text);
+      }
+      return;
+    }
+    this.saveAndCopy(file, text);
+  }
+
+  // Fallback: download the image and copy the text, then say so.
+  async saveAndCopy(file, text) {
+    let saved = false;
+    if (file) {
+      try {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = file.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        saved = true;
+      } catch (e) {
+        saved = false;
+      }
+    }
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch (e) {
+        copied = legacyCopy(text);
+      }
+    } else {
+      copied = legacyCopy(text);
+    }
+    if (saved || copied) track('share_done', this.score, 'download');
+    const msg = saved && copied ? 'Image saved. Share text copied.'
+      : saved ? 'Image saved. Could not copy the text.'
+        : copied ? 'Share text copied.' : 'Could not share. Try again.';
+    this.toast(msg, 2600);
+  }
+
   // Share sheet with a challenge: "I don get 42 Bites for Amos Kito..."
   challenge() {
     const d = this.boardData;
@@ -357,8 +453,9 @@ export class Ui {
     const text = mine > 0
       ? `I don get ${fmt(mine)} ${mine === 1 ? 'Bite' : 'Bites'} for Amos Kito. Oya, beat me if you fit! https://amoskito.app/`
       : 'Amos Kito no easy o! Come try am, make we see who go get more Bites: https://amoskito.app/';
+    track('share_tap', mine, 'challenge');
     if (navigator.share) {
-      navigator.share({ text }).catch((e) => {
+      navigator.share({ text }).then(() => track('share_done', mine, 'challenge'), (e) => {
         if (!e || e.name !== 'AbortError') this.game.copyShare(text, '');
       });
     } else {
@@ -380,6 +477,7 @@ export class Ui {
     btn.disabled = true;
     try {
       await online.claimName(name);
+      track('name_saved', null, 'board');
       input.blur();
       input.value = '';
       msg.className = 'join-msg';

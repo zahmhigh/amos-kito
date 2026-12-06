@@ -47,6 +47,20 @@
     <!-- Title screen: this week's top player, under the best score. Opens the leaderboard. -->
     <button id="title-top" class="title-top" data-ui hidden></button>
 
+    <!-- Title screen: "add to home screen" note, a paper like the wall notice (src/home.js).
+         Its words are in CONFIG.HOME_PROMPT. -->
+    <section id="home-note" class="home-note" data-ui hidden role="dialog" aria-labelledby="home-note-text">
+      <span class="tape l" aria-hidden="true"></span><span class="tape r" aria-hidden="true"></span>
+      <p id="home-note-text" class="hn-text"></p>
+      <p class="hn-sub"></p>
+      <p class="hn-ios"></p>
+      <div class="hn-actions">
+        <button class="hn-later" type="button"></button>
+        <button class="hn-add" type="button"></button>
+        <button class="hn-ok" type="button"></button>
+      </div>
+    </section>
+
     <!-- Game over: a page from the bedroom's wall calendar, with Amos crashed on top.
          Fly again sits at the same spot in every state; only the middle changes. -->
     <div id="over" hidden>
@@ -133,13 +147,14 @@
         <li><b>A hashed key.</b> Your phone keeps a secret key that proves the name is yours. We only store a scrambled (hashed) copy of it.</li>
         <li><b>Your scores</b>, with the time you set them.</li>
         <li><b>A hashed IP address</b>, only to stop cheating and spam: to limit how often scores and names can be sent, and in a log of refused scores. We never store the address itself.</li>
+        <li><b>An anonymous device ID.</b> The first time you play, your phone makes up a random number. It isn't linked to your name or IP address. With it we count, per day: visits, rounds played and their scores, new bests, taps on Share and shares sent, names saved, and whether you used the "add to home screen" note. That tells us how many people play and come back. Nothing else goes with it.</li>
       </ul>
       <h3>What we don't keep</h3>
       <ul>
         <li>No email, no phone number, no password.</li>
-        <li>No ads and no tracking across other sites.</li>
+        <li>No ads, no outside analytics service, and no tracking across other sites. The counts above stay in our own database.</li>
       </ul>
-      <p>Your best score, your name and your key also sit in this browser's storage on your phone. Clearing the browser's data removes them from your phone.</p>
+      <p>Your best score, your name, your key and the device ID also sit in this browser's storage on your phone. Clearing the browser's data removes them from your phone, and you start again with a new device ID.</p>
       <h3>Remove your name</h3>
       <p>Email <a href="mailto:banjezamai@gmail.com?subject=Amos%20Kito%3A%20remove%20my%20name">banjezamai@gmail.com</a> with the name you used, and we'll delete it and its scores.</p>
     </section>

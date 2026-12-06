@@ -5,6 +5,7 @@
 //   POST /api/players              claim a name         -> { token, player, result, scoreError }
 //   POST /api/scores               score a round (auth) -> { result }
 //   GET  /api/leaderboard?period=  week | all (auth optional) -> { entries, me, resetsAt }
+//   POST /api/events               anonymous usage counters -> 204
 //
 // Players are a name plus a secret key the phone keeps (sent as a Bearer
 // token). Every score must come with the run token issued when its round
@@ -31,7 +32,25 @@ const RATE_LIMITS = {
   scorePerIp: [60, 60],
   namePerIp: [30, 3600],
   runPerIp: [120, 60],
+  eventsPerDevice: [20, 60],
+  eventsPerDeviceDay: [500, 86400],
 };
+
+// Usage counters the game may send, and the labels each may carry (null: none).
+const EVENTS = {
+  visit: null,
+  round_start: null,
+  round_end: null,
+  new_best: null,
+  share_tap: ['game_over', 'new_best', 'challenge'],
+  share_done: ['sheet', 'download', 'challenge'],
+  name_saved: ['game_over', 'board'],
+  home_prompt_shown: ['native', 'ios'],
+  home_prompt_accepted: ['native', 'ios'],
+  home_prompt_dismissed: ['native', 'ios', 'native_dialog'],
+  app_installed: null,
+};
+const EVENTS_PER_REQUEST = 25;
 
 const MAX_SCORE = 100000;
 const RUN_TTL_MS = 6 * 3600 * 1000;  // unscored rounds older than this are cleaned up
@@ -108,6 +127,7 @@ async function route(request, env, url) {
   if (p === '/api/players' && m === 'POST') return createPlayer(request, env);
   if (p === '/api/scores' && m === 'POST') return postScore(request, env);
   if (p === '/api/leaderboard' && m === 'GET') return leaderboard(request, env, url);
+  if (p === '/api/events' && m === 'POST') return postEvents(request, env);
   throw new HttpError(404, 'not_found', 'Not found');
 }
 
@@ -389,4 +409,43 @@ async function leaderboard(request, env, url) {
     ? (Number(period.slice(1)) + 7) * DAY_MS - LAGOS_OFFSET_MS
     : null;
   return json({ period: which, entries, total: total.n, me, resetsAt });
+}
+
+// ---- Usage counters ----
+//
+// Batches of { name, n?, detail? } from one device. Stored with the Lagos day
+// and the device's random ID only: no IP address, no name. Anything unknown is
+// dropped quietly; a device over its limit is turned away.
+
+function lagosDay(now) {
+  return Math.floor((now + LAGOS_OFFSET_MS) / DAY_MS);
+}
+
+async function postEvents(request, env) {
+  const body = await readJson(request);
+  const device = typeof body.device === 'string' ? body.device.toLowerCase() : '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(device)) {
+    throw new HttpError(400, 'device', 'Bad device id');
+  }
+  const list = Array.isArray(body.events) ? body.events.slice(0, EVENTS_PER_REQUEST) : [];
+  const events = [];
+  for (const e of list) {
+    if (!e || typeof e.name !== 'string' || !Object.hasOwn(EVENTS, e.name)) continue;
+    const labels = EVENTS[e.name];
+    const n = Number.isInteger(e.n) && e.n >= 0 && e.n <= MAX_SCORE ? e.n : null;
+    const detail = labels && labels.includes(e.detail) ? e.detail : null;
+    events.push({ name: e.name, n, detail });
+  }
+  if (!events.length) return new Response(null, { status: 204 });
+  if (!(await allow(env, `ev:${device}`, RATE_LIMITS.eventsPerDevice))
+      || !(await allow(env, `ev:${device}`, RATE_LIMITS.eventsPerDeviceDay))) {
+    throw new HttpError(429, 'rate', 'Too many events');
+  }
+  const day = lagosDay(Date.now());
+  const insert = env.DB.prepare('INSERT INTO events (day, device_id, name, n, detail) VALUES (?, ?, ?, ?, ?)');
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO devices (id, first_day) VALUES (?, ?)').bind(device, day),
+    ...events.map((e) => insert.bind(day, device, e.name, e.n, e.detail)),
+  ]);
+  return new Response(null, { status: 204 });
 }
