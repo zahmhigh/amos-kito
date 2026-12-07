@@ -16,7 +16,7 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 - After your first 20 Bites, the game speeds up and the gaps narrow as your score climbs.
 - After a crash, tap **Fly again** to restart. It's always in the same spot, so you can tap it without looking. **Share score** sends your score to friends, and **Leaderboard** opens the board.
 - Beat your best and a **New best!** strip appears above your score, with its own **Share score** button.
-- **Leaderboard.** The first time you set a new best, the game asks for a name to put on the board. After that, every new best posts itself. There are two boards: **This week** (starts over every Monday, 12am Lagos time) and **All time**. The trophy on the title screen opens them too.
+- **Leaderboard.** Each time you set a new best without a name, the game asks for one to put on the board. Once you have a name, every new best posts itself. There are two boards: **This week** (starts over every Monday, 12am Lagos time) and **All time**. The trophy on the title screen opens them too.
 
 ### Keys
 
@@ -99,7 +99,6 @@ What the game remembers in the browser (localStorage), for each player:
 | `amoskito.best` | best score on this phone |
 | `amoskito.scored5` | has scored 5 Bites in a round: no more notice sheet |
 | `amoskito.fanHint` | has seen the fan hint |
-| `amoskito.askedName` | has been shown the name box once |
 | `amoskito.player` | leaderboard name and secret key |
 | `amoskito.weekBest` | best posted this week |
 | `amoskito.muted` | sound off |
@@ -177,11 +176,10 @@ The card is a page from the wall calendar in the bedroom, with dazed Amos crashe
 | Round | Middle of the card |
 | --- | --- |
 | Ordinary crash | "You no see road?!", the crash line, the score, your best |
-| New best, no name yet, first time | The **New best!** strip with **Share score**, the score, and the name box |
+| New best, no name yet | The **New best!** strip with **Share score**, the score, and the name box |
 | New best, name saved | The strip, the score, and "Posted. You're #3 this week." |
-| New best, no name, asked before | The strip and the score; no name box |
 
-The name box only ever appears once (`amoskito.askedName` in localStorage). Players who skipped it can put a name down from the leaderboard instead. **Fly again** ignores taps for a moment after the card appears, so a tap meant for the game doesn't restart by accident.
+The name box comes back on every new best until the player has a name, so skipping it once doesn't keep them off the board. They can also put a name down from the leaderboard. **Fly again** ignores taps for a moment after the card appears, so a tap meant for the game doesn't restart by accident.
 
 With a name saved, a new best posts itself. A round that beats this week's posted best (but not your all-time best) is posted quietly, so the weekly board stays right.
 

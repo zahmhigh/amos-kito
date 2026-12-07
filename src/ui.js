@@ -163,9 +163,8 @@ export class Ui {
       if (newBest) this.submit(true);
       else if (score > online.weekBest()) this.submit(false); // keeps this week's board right, quietly
       else this.showPostState('none');
-    } else if (newBest && !online.askedForName()) {
-      online.markAskedForName(); // the name box shows once, ever
-      this.showPostState('form');
+    } else if (newBest) {
+      this.showPostState('form'); // no name yet: ask on every new best until there is one
     } else {
       this.showPostState('none');
     }

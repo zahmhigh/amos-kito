@@ -2,7 +2,6 @@
 // key live in localStorage; there's no password and no email.
 
 const PLAYER_KEY = 'amoskito.player';
-const ASKED_KEY = 'amoskito.askedName';   // set once the name box has been shown
 const WEEK_KEY = 'amoskito.weekBest';     // { period, score }: this week's posted best
 const LAGOS_OFFSET_MS = 3600 * 1000;
 const DAY_MS = 86400 * 1000;
@@ -119,14 +118,6 @@ export const online = {
     } catch (e) {
       return 0;
     }
-  },
-
-  askedForName() {
-    return read(ASKED_KEY) === '1';
-  },
-
-  markAskedForName() {
-    store(ASKED_KEY, '1');
   },
 
   // Claim a name without a score (from the leaderboard). The next new best posts itself.
