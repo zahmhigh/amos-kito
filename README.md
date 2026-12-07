@@ -136,6 +136,16 @@ The game picks at random from the crash's group plus `general`. If the light was
 
 The buzz, snoring, distant generator, fan, light switch, bulb flicker, power cut and crash thud are all synthesised in code with the Web Audio API, so there are no sound licences to track. Sound starts on the first tap, as browsers require.
 
+Amos's buzz copies a real mosquito: a whine at its wingbeat pitch (about 520 Hz) with the same stack of harmonics, wobbling as it flies. It's played for laughs and kept from getting irritating:
+
+- Each flap gives a cartoon "zip" up in pitch and a small swell.
+- Every 4–8 seconds he swoops past your ear, "neee-yowww", which breaks up the drone.
+- When he crashes, the buzz dives and wobbles down, "neeee-ooowww".
+- The shrill top end of real buzzing is filtered off.
+- It's quieter on the title and ready screens, and drops under the voice lines.
+
+The `BUZZ_*` values in `config.js` tune all of this. To use a real recording instead, set `AUDIO_FILES.buzzLoop` to a short mosquito clip that loops seamlessly. It keeps the zips, swoops, filtering and volume.
+
 The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`) replaces the synthesised version.
 
 The game shows every voice line as text too, so it stays clear with the sound off.

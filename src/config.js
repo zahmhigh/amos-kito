@@ -132,10 +132,20 @@ export const CONFIG = {
 
   // --- Sound (Phase 4) ---
   MASTER_VOLUME: 0.8,
-  BUZZ_HZ: 560,             // mosquito whine
-  BUZZ_VOL: 0.05,
-  BUZZ_FLAP_RISE: 1.18,     // pitch jumps 18% on each flap...
+  // Mosquito buzz: a real mosquito's wing whine, softened and played for laughs.
+  BUZZ_HZ: 520,             // wingbeat pitch (real mosquitoes ~400–700 Hz)
+  BUZZ_VOL: 0.05,           // while flying
+  BUZZ_IDLE_VOL: 0.02,      // title and ready screens, so menus aren't a whine
+  BUZZ_DUCK: 0.35,          // buzz drops to this share under voice lines
+  BUZZ_LOWPASS_HZ: 3000,    // cuts the shrill top end that makes buzzing annoying
+  BUZZ_FLAP_CENTS: 290,     // pitch "zips" up ~18% on each flap...
   BUZZ_FLAP_GLIDE_S: 0.12,  // ...then glides back
+  BUZZ_FLAP_SWELL: 1.5,     // and gets briefly louder
+  BUZZ_FLYBY_MIN_S: 4,      // every 4–8 s of flying, a "neee-yowww" swoop past
+  BUZZ_FLYBY_MAX_S: 8,      //   your ear (breaks up the drone)
+  BUZZ_FLYBY_S: 1.1,
+  BUZZ_FLYBY_SWELL: 1.7,
+  BUZZ_FALL_S: 0.6,         // cartoon dive "neeee-ooowww" when Amos crashes
   SNORE_VOL: 0.22,
   GENERATOR_VOL: 0.05,      // distant, only while dark
   FAN_VOL: 0.12,
@@ -155,6 +165,7 @@ export const CONFIG = {
     bulbBuzz: null,
     powerCut: null,
     thud: null,
+    buzzLoop: null,         // a seamless looping mosquito recording replaces the synth buzz
   },
 
   // Mute button (top right)

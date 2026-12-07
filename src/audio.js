@@ -2,6 +2,7 @@
 //
 // Effects (buzz, snoring, generator, fan, switch click, bulb buzz, power cut,
 // crash thud) are synthesised in code, so there are no licences to worry about.
+// The buzz can also come from a recording: set AUDIO_FILES.buzzLoop.
 // Any one-shot can be replaced by a recording: put the file in assets/audio/
 // and set its path in CONFIG.AUDIO_FILES. Voice lines ("Up NEPA!",
 // "NEPA Took Light!", "You no see road?!") only play once a file is set; the
@@ -124,18 +125,61 @@ class GameAudio {
     const c = this.ctx;
     const L = {};
 
-    // Mosquito buzz: two detuned saws, band-passed, with a wingbeat flutter.
-    L.buzzA = this.osc('sawtooth', CONFIG.BUZZ_HZ);
-    L.buzzB = this.osc('sawtooth', CONFIG.BUZZ_HZ * 1.008);
-    const buzzF = this.filter('bandpass', CONFIG.BUZZ_HZ * 2.5, 1.2);
-    const flutter = this.gain(1);
-    const flutterLfo = this.osc('sine', 38);
-    const flutterDepth = this.gain(0.35);
-    flutterLfo.connect(flutterDepth).connect(flutter.gain);
-    L.buzz = this.gain(0);
-    L.buzzA.connect(buzzF);
-    L.buzzB.connect(buzzF);
-    buzzF.connect(flutter).connect(L.buzz).connect(this.master);
+    // Mosquito buzz. A real mosquito's whine is its wingbeat (~400-700 Hz) with
+    // a stack of strong harmonics, wobbling in pitch as it flies. Two slightly
+    // detuned "wings" with that harmonic shape, a breath of wing noise, a slow
+    // pitch drift and a fast small vibrato. The shrill top end that makes real
+    // buzzing so irritating is filtered off.
+    this.wingWave = this.makeWingWave();
+    L.buzzA = this.osc('sine', CONFIG.BUZZ_HZ);
+    L.buzzB = this.osc('sine', CONFIG.BUZZ_HZ * 1.006);
+    L.buzzA.setPeriodicWave(this.wingWave);
+    L.buzzB.setPeriodicWave(this.wingWave);
+    L.buzzSynth = this.gain(1);              // muted if a recorded buzz loads
+    const wingAir = this.noiseSource();
+    const wingAirF = this.filter('bandpass', CONFIG.BUZZ_HZ * 2, 4);
+    const wingAirG = this.gain(0.6);
+    L.buzzA.connect(L.buzzSynth);
+    L.buzzB.connect(L.buzzSynth);
+    wingAir.connect(wingAirF).connect(wingAirG).connect(L.buzzSynth);
+
+    // Pitch controls, in cents, shared by every buzz source: flap "zips",
+    // fly-by Doppler swoops, drift and vibrato all add together.
+    L.buzzPitch = c.createConstantSource();  // flaps
+    L.buzzPitch.offset.value = 0;
+    L.buzzSwoop = c.createConstantSource();  // fly-bys
+    L.buzzSwoop.offset.value = 0;
+    const drift = this.osc('sine', 0.23);
+    const driftG = this.gain(35);
+    const vib = this.osc('sine', 6.3);
+    const vibG = this.gain(14);
+    drift.connect(driftG);
+    vib.connect(vibG);
+    L.buzzPitchInputs = [L.buzzPitch, L.buzzSwoop, driftG, vibG];
+    for (const o of [L.buzzA, L.buzzB]) {
+      for (const p of L.buzzPitchInputs) p.connect(o.detune);
+    }
+
+    const tone = this.filter('lowpass', CONFIG.BUZZ_LOWPASS_HZ, 0.5);
+    const body = this.filter('peaking', CONFIG.BUZZ_HZ * 2, 1.2);
+    body.gain.value = 4;                     // nasal "eee" body, not a shrill top
+    L.buzzIn = tone;                         // a recorded loop joins here
+    L.buzzSynth.connect(tone);
+    L.buzzFlap = this.gain(1);               // brief swell on each flap
+    L.buzzFlyby = this.gain(1);              // occasional "neee-yowww"
+    L.buzz = this.gain(0);                   // on/off and overall level
+    let out = tone.connect(body).connect(L.buzzFlap).connect(L.buzzFlyby).connect(L.buzz);
+    if (c.createStereoPanner) {
+      // Drifts a little left and right on headphones, like a real one circling.
+      L.buzzPan = c.createStereoPanner();
+      const panLfo = this.osc('sine', 0.17);
+      const panG = this.gain(0.3);
+      panLfo.connect(panG).connect(L.buzzPan.pan);
+      panLfo.start();
+      out = out.connect(L.buzzPan);
+    }
+    out.connect(this.master);
+    this.nextFlyby = 0;
 
     // Snoring: low-passed noise plus a low growl, swelling with each breath.
     const snoreN = this.noiseSource();
@@ -174,33 +218,102 @@ class GameAudio {
     L.fan.connect(this.master);
 
     const t = c.currentTime;
-    for (const s of [L.buzzA, L.buzzB, flutterLfo, snoreN, growl, genA, genB, genLfo, fanN, L.motor]) s.start(t);
+    for (const s of [L.buzzA, L.buzzB, wingAir, L.buzzPitch, L.buzzSwoop, drift, vib,
+      snoreN, growl, genA, genB, genLfo, fanN, L.motor]) s.start(t);
     this.loops = L;
   }
 
+  // Mosquito wing tone: strong low harmonics tapering off, like recordings of
+  // a real one (the fundamental is the wingbeat, the 2nd-4th give the whine).
+  makeWingWave() {
+    const amps = [0, 1, 0.8, 0.55, 0.42, 0.26, 0.17, 0.1, 0.06, 0.035, 0.02];
+    const real = new Float32Array(amps.length);
+    const imag = Float32Array.from(amps);
+    return this.ctx.createPeriodicWave(real, imag);
+  }
+
+  // A recorded buzz (CONFIG.AUDIO_FILES.buzzLoop) replaces the synth wing tone
+  // but keeps the same flap zips, fly-bys, filtering and volume.
+  useBuzzLoop(buf) {
+    const L = this.loops;
+    if (!L || L.buzzRec) return;
+    const s = this.ctx.createBufferSource();
+    s.buffer = buf;
+    s.loop = true;
+    if (s.detune) {
+      for (const p of L.buzzPitchInputs) p.connect(s.detune);
+    }
+    s.connect(L.buzzIn);
+    s.start();
+    L.buzzSynth.gain.value = 0;
+    L.buzzRec = s;
+  }
+
+  // Every few seconds of flying, Amos swoops past your ear: louder and higher
+  // as he comes in, then a Doppler drop as he passes. Comic, and it breaks up
+  // the drone so it never becomes a steady whine.
+  flyby(t) {
+    const L = this.loops;
+    const d = CONFIG.BUZZ_FLYBY_S;
+    const g = L.buzzFlyby.gain;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(CONFIG.BUZZ_FLYBY_SWELL, t, d * 0.2);
+    g.setTargetAtTime(1, t + d * 0.5, d * 0.2);
+    const p = L.buzzSwoop.offset;
+    p.cancelScheduledValues(t);
+    p.setTargetAtTime(45, t, d * 0.2);
+    p.setTargetAtTime(-70, t + d * 0.45, d * 0.08);
+    p.setTargetAtTime(0, t + d * 0.75, d * 0.2);
+  }
+
   // ---- Per-step control from the game ----
-  // state: { buzz, asleep, breathPhase, dark }
+  // state: { buzz, flying, asleep, breathPhase, dark }
   update(state) {
     if (!this.loops || this.ctx.state !== 'running') return;
     const L = this.loops;
     const t = this.ctx.currentTime;
-    L.buzz.gain.setTargetAtTime(state.buzz ? CONFIG.BUZZ_VOL : 0, t, 0.05);
+    // Quieter on the menus, and ducked under voice lines so they stay clear.
+    let buzz = 0;
+    if (state.buzz) {
+      buzz = state.flying ? CONFIG.BUZZ_VOL : CONFIG.BUZZ_IDLE_VOL;
+      if (this.voices.size) buzz *= CONFIG.BUZZ_DUCK;
+    }
+    L.buzz.gain.setTargetAtTime(buzz, t, 0.05);
+    if (state.flying) {
+      if (!this.nextFlyby) this.nextFlyby = t + this.flybyGap();
+      if (t >= this.nextFlyby) {
+        this.flyby(t);
+        this.nextFlyby = t + CONFIG.BUZZ_FLYBY_S + this.flybyGap();
+      }
+    } else {
+      this.nextFlyby = 0;
+    }
     // Snore on the in-breath, while the sleeper swells.
     const s = Math.max(0, Math.sin(state.breathPhase));
     L.snore.gain.setTargetAtTime(state.asleep ? CONFIG.SNORE_VOL * s * s : 0, t, 0.08);
     L.gen.gain.setTargetAtTime(state.dark ? CONFIG.GENERATOR_VOL : 0, t, 0.4);
   }
 
-  // Buzz pitch jumps up on each flap, then glides back.
+  flybyGap() {
+    return CONFIG.BUZZ_FLYBY_MIN_S + Math.random() * (CONFIG.BUZZ_FLYBY_MAX_S - CONFIG.BUZZ_FLYBY_MIN_S);
+  }
+
+  // Each flap: a cartoon "zip" up in pitch and a small swell, then it glides
+  // back and settles.
   flap() {
     if (!this.loops) return;
+    const L = this.loops;
     const t = this.ctx.currentTime;
-    for (const [o, k] of [[this.loops.buzzA, 1], [this.loops.buzzB, 1.008]]) {
-      const base = CONFIG.BUZZ_HZ * k;
-      o.frequency.cancelScheduledValues(t);
-      o.frequency.setValueAtTime(base * CONFIG.BUZZ_FLAP_RISE, t);
-      o.frequency.setTargetAtTime(base, t + 0.03, CONFIG.BUZZ_FLAP_GLIDE_S);
-    }
+    const p = L.buzzPitch.offset;
+    p.cancelScheduledValues(t);
+    p.setValueAtTime(p.value, t);
+    p.linearRampToValueAtTime(CONFIG.BUZZ_FLAP_CENTS, t + 0.025);
+    p.setTargetAtTime(0, t + 0.04, CONFIG.BUZZ_FLAP_GLIDE_S);
+    const g = L.buzzFlap.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(CONFIG.BUZZ_FLAP_SWELL, t + 0.025);
+    g.setTargetAtTime(1, t + 0.05, 0.12);
   }
 
   // ---- One-shots ----
@@ -242,7 +355,10 @@ class GameAudio {
       fetch(path)
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
         .then((ab) => new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)))
-        .then((buf) => { this.buffers[key] = buf; })
+        .then((buf) => {
+          if (key === 'buzzLoop') this.useBuzzLoop(buf);
+          else this.buffers[key] = buf;
+        })
         .catch(() => {}); // missing or broken file: keep the synth / text
     }
   }
@@ -345,6 +461,31 @@ GameAudio.prototype.synths = {
     this.env(ng, t, v * 0.35, 0.001, 0.012);
     n.start(t);
     n.stop(t + 0.03);
+  },
+
+  // Crash: the buzz dives like a cartoon plane, "neeee-ooowww", wobbling as
+  // Amos spins down, and fades out.
+  buzzFall(t) {
+    if (!this.wingWave) return;
+    const S = CONFIG.BUZZ_FALL_S;
+    const o = this.osc('sine', CONFIG.BUZZ_HZ);
+    o.setPeriodicWave(this.wingWave);
+    o.frequency.setValueAtTime(CONFIG.BUZZ_HZ * 1.15, t);
+    o.frequency.exponentialRampToValueAtTime(CONFIG.BUZZ_HZ * 0.42, t + S);
+    const wob = this.osc('sine', 11);
+    const wobG = this.gain(45);
+    wob.connect(wobG).connect(o.detune);
+    const lp = this.filter('lowpass', CONFIG.BUZZ_LOWPASS_HZ, 0.5);
+    const g = this.gain(0);
+    o.connect(lp).connect(g).connect(this.master);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(CONFIG.BUZZ_VOL * 1.2, t + 0.02);
+    g.gain.setValueAtTime(CONFIG.BUZZ_VOL * 1.2, t + S * 0.5);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + S);
+    o.start(t);
+    wob.start(t);
+    o.stop(t + S + 0.05);
+    wob.stop(t + S + 0.05);
   },
 
   // Voice lines have no synth: they play only from recorded files.

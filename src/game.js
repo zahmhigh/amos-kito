@@ -280,6 +280,7 @@ export class Game {
     const alive = this.state === 'title' || this.state === 'ready' || this.state === 'playing';
     audio.update({
       buzz: alive,
+      flying: this.state === 'playing',
       asleep: !this.nepa.isSleeperAwake(),
       breathPhase: this.breathPhase(),
       dark: !this.nepa.isLit(),
@@ -341,6 +342,7 @@ export class Game {
     this.shakeT = CONFIG.SHAKE_S;
     audio.stopVoices(); // cut any NEPA line so it doesn't talk over the crash line
     audio.play('thud');
+    audio.play('buzzFall');
     audio.play('youNoSeeRoad', CONFIG.VOICE_AFTER_CRASH_S);
   }
 
