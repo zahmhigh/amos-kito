@@ -128,7 +128,7 @@ If an image fails to load, the game draws coloured boxes in its place, so it sta
 
 ## Phase 2.1 switches
 
-Five features are built but switched off. Each has its own switch near the end of [`src/config.js`](src/config.js), and all are `false`. With every switch off, the game plays exactly as before: 40 autopilot rounds gave the same scores, crashes and frame counts as the version before Phase 2.1.
+Five features, each with its own switch near the end of [`src/config.js`](src/config.js). All five are on (since 20 December 2026). Set one to `false` to turn that feature off. With every switch off, the game plays exactly as before: 40 autopilot rounds gave the same scores, crashes and frame counts as the version before Phase 2.1.
 
 | Switch | What it turns on |
 | --- | --- |

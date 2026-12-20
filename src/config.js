@@ -278,13 +278,13 @@ export const CONFIG = {
 
   // ===================================================================
   // --- Phase 2.1 (docs/PHASE2_PLAN.md, README "Phase 2.1") ---
-  // Each feature has its own switch, all off. With every switch off (and
+  // Each feature has its own switch, all on since 2026-12-20. With every switch off (and
   // FALL_GRAVITY_MULT at 1) the game plays exactly as before.
-  GUIDED_FLIGHT: false,     // guided first flight for new players, "How to fly" replays it
-  CRASH_TIPS: false,        // tips instead of the game over line while best < 3; guided opening replayed
-  SMALL_SMALL: false,       // the easier mode, offered to players who still struggle
-  GAME_FEEL: false,         // the "lessons from Chrome Dino" actions (see FEEL)
-  DODGE_REWARD: false,      // +2 Bites for a dodged swat (see DODGE_*)
+  GUIDED_FLIGHT: true,      // guided first flight for new players, "How to fly" replays it
+  CRASH_TIPS: true,         // tips instead of the game over line while best < 3; guided opening replayed
+  SMALL_SMALL: true,        // the easier mode, offered to players who still struggle
+  GAME_FEEL: true,          // the "lessons from Chrome Dino" actions (see FEEL)
+  DODGE_REWARD: true,       // +2 Bites for a dodged swat (see DODGE_*)
   FALL_GRAVITY_MULT: 1.0,   // gravity x this while Amos falls (not under GAME_FEEL). 1 = as today.
                             //   Test before adopting: above 1, retune NOISE_DRAIN_PER_S and LEARNER.
 
