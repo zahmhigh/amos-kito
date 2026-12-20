@@ -29,6 +29,8 @@ function radial(x, cx, cy, r, stops) {
   return g;
 }
 
+// Visual randomness (wind lines). The event's own timing draws from the
+// round's NEPA stream instead (this.between), so seeded rooms match.
 function rand(min, max) {
   return min + Math.random() * (max - min);
 }
@@ -52,7 +54,9 @@ export class Nepa {
     this.reset();
   }
 
-  reset() {
+  // stream: the room's NEPA stream (src/rng.js) for a seeded room; Math.random otherwise.
+  reset(stream = () => Math.random()) {
+    this.stream = stream;
     this.enabled = true;     // off for part of a guided flight (src/course.js)
     this.minBites = CONFIG.NEPA_FIRST_MIN_BITES; // Small small waits longer
     this.gustMult = 1;       // Small small: weaker gusts
@@ -60,7 +64,7 @@ export class Nepa {
     this.t = 0;              // time in the current state
     this.roundT = 0;         // time since the round started
     this.first = true;
-    this.nextAt = rand(CONFIG.NEPA_FIRST_MIN_S, CONFIG.NEPA_FIRST_MAX_S);
+    this.nextAt = this.between(CONFIG.NEPA_FIRST_MIN_S, CONFIG.NEPA_FIRST_MAX_S);
     this.idleT = 0;          // time since the last cut
     this.light = 0;          // 0 = dark, 1 = fully lit (background overlay)
     this.bulbOn = false;
@@ -75,7 +79,12 @@ export class Nepa {
     this.wind = [];
   }
 
-  // Advance the event. Returns bonus bites earned this step.
+  between(min, max) {
+    return min + this.stream() * (max - min);
+  }
+
+  // Advance the event. Returns bonus bites earned this step. `score`: what
+  // the first light waits for (Bites; gaps cleared in a seeded room).
   update(dt, score) {
     if (!this.enabled) return 0; // the clock waits too, so the first light comes 8-12 s after it's on
     this.roundT += dt;
@@ -137,8 +146,8 @@ export class Nepa {
         this.fanOn = true;
         this.fanT = 0;
         this.gustT = 0;
-        this.gustSign = Math.random() < 0.5 ? 1 : -1;
-        this.litFor = rand(CONFIG.NEPA_LIT_MIN_S, CONFIG.NEPA_LIT_MAX_S)
+        this.gustSign = this.stream() < 0.5 ? 1 : -1;
+        this.litFor = this.between(CONFIG.NEPA_LIT_MIN_S, CONFIG.NEPA_LIT_MAX_S)
           - CONFIG.NEPA_FADE_S - CONFIG.NEPA_CUT_WARN_S;
         audio.play('fanOn');
         break;
@@ -157,7 +166,7 @@ export class Nepa {
         this.bannerT = CONFIG.NEPA_BANNER_S;
         this.first = false;
         this.idleT = 0;
-        this.nextAt = rand(CONFIG.NEPA_EVERY_MIN_S, CONFIG.NEPA_EVERY_MAX_S);
+        this.nextAt = this.between(CONFIG.NEPA_EVERY_MIN_S, CONFIG.NEPA_EVERY_MAX_S);
         audio.play('powerCut');
         audio.play('fanOff');
         audio.play('nepaTookLight', 0.1);

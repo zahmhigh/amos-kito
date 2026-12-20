@@ -6,6 +6,13 @@
 //   practice  the same opening, replayed after crashes (CRASH_TIPS)
 //   learner   Small small mode, at level 1-3 (SMALL_SMALL)
 //
+// DAILY_ROOM (Phase 2.2) adds seeded rooms: the Daily Room, its practice, a
+// Beat my round link, and with the switch on every normal round, so any round
+// can be challenged. A seeded course draws from its own random stream
+// (src/rng.js) and ramps up by gaps cleared, not by Bites, so NEPA and dodge
+// bonuses never change the obstacles: pair 30 is the same for everyone. The
+// Daily Room also opens with three spacious gaps (DAILY.OPENING_*).
+//
 // Gravity, flap push, max fall and Amos's hitbox are the same in every mode.
 // With every Phase 2.1 switch off, the classic course gives exactly the
 // numbers (and uses Math.random in exactly the same order) as before.
@@ -33,8 +40,8 @@ function lerp(a, b, t) {
   return a + (b - a) * Math.min(1, Math.max(0, t));
 }
 
-function randRange(min, max) {
-  return min + Math.random() * (max - min);
+function randRange(min, max, rand = () => Math.random()) {
+  return min + rand() * (max - min);
 }
 
 // Highest and lowest gapTop for a gap this tall.
@@ -62,10 +69,10 @@ export function maxShift(speed, spacing) {
 }
 
 // A random gapTop, as the game has always picked it; with GAME_FEEL, kept
-// within reach of the last gap's centre (same single Math.random call).
-function randomTop(gap, prevCentre, speed, spacing) {
+// within reach of the last gap's centre (same single random draw).
+function randomTop(gap, prevCentre, speed, spacing, rand) {
   const [lo, hi] = topRange(gap);
-  let top = Math.round(randRange(lo, hi));
+  let top = Math.round(randRange(lo, hi, rand));
   if (CONFIG.GAME_FEEL && prevCentre !== null) {
     const s = maxShift(speed, spacing);
     const c = Math.min(prevCentre + s.down, Math.max(prevCentre - s.up, top + gap / 2));
@@ -75,28 +82,46 @@ function randomTop(gap, prevCentre, speed, spacing) {
 }
 
 // Random top within ±shift of the last centre (guided flights).
-function nearTop(gap, prevCentre, shift) {
-  const c = prevCentre + randRange(-shift, shift);
+function nearTop(gap, prevCentre, shift, rand) {
+  const c = prevCentre + randRange(-shift, shift, rand);
   return clampTop(c - gap / 2, gap);
 }
 
+// opts (DAILY_ROOM): rand, the room's course stream (default Math.random);
+// byGaps, ramp up by gaps cleared instead of Bites; opening, the Daily Room's
+// three spacious gaps.
 class Course {
-  constructor(mode) {
+  constructor(mode, { rand = () => Math.random(), byGaps = false, opening = false } = {}) {
     this.mode = mode;
+    this.rand = rand;
+    this.byGaps = byGaps;
+    this.opening = opening;
   }
-
-  get ranked() { return this.mode === 'classic'; }
 
   // Where the first pair spawns.
   firstPairX() {
     return CONFIG.GAME_FEEL ? CONFIG.FEEL.FIRST_PAIR_X : CONFIG.FIRST_PAIR_X;
   }
 
-  speed(bites) { return speedFor(bites); }
-  gap(bites) { return gapFor(bites); }
+  speed(bites, passed) { return speedFor(this.byGaps ? passed : bites); }
+  // Gap height for pair `index` (1 = the first pair).
+  gap(bites, index) {
+    const g = this.baseGap(bites, index);
+    const D = CONFIG.DAILY;
+    if (this.opening && index <= D.OPENING_GAPS) return Math.max(g, Math.round(CONFIG.GAP_SIZE * D.OPENING_GAP_MULT));
+    return g;
+  }
+  baseGap(bites, index) { return gapFor(this.byGaps ? index - 1 : bites); }
   spacing() { return CONFIG.PAIR_SPACING; }
   // gapTop for pair `index` (1 = the first pair), given the last pair's centre.
-  gapTop(index, gap, prevCentre, speed) { return randomTop(gap, prevCentre, speed, this.spacing()); }
+  // The Daily Room's opening keeps each gap near the last (and the first near Amos).
+  gapTop(index, gap, prevCentre, speed) {
+    const D = CONFIG.DAILY;
+    if (this.opening && index <= D.OPENING_GAPS + 1) {
+      return nearTop(gap, index === 1 ? CONFIG.MOSQUITO_START_Y : prevCentre, D.OPENING_SHIFT, this.rand);
+    }
+    return randomTop(gap, prevCentre, speed, this.spacing(), this.rand);
+  }
 
   // What's switched on, given the pairs cleared so far.
   smokeDeadly() { return true; }
@@ -136,9 +161,9 @@ class GuidedCourse extends Course {
   gapTop(index, gap, prevCentre, speed) {
     const G = CONFIG.GUIDED;
     if (index === 1) return clampTop(CONFIG.MOSQUITO_START_Y + G.FIRST_DROP - gap / 2, gap); // just below
-    if (index === 2) return nearTop(gap, prevCentre, G.LEVEL_JITTER);                       // almost level
-    if (index === 3) return clampTop(prevCentre - randRange(G.CLIMB_MIN, G.MAX_SHIFT) - gap / 2, gap); // a little higher
-    if (index <= G.EASE_UNTIL + 1) return nearTop(gap, prevCentre, G.MAX_SHIFT);
+    if (index === 2) return nearTop(gap, prevCentre, G.LEVEL_JITTER, this.rand);              // almost level
+    if (index === 3) return clampTop(prevCentre - randRange(G.CLIMB_MIN, G.MAX_SHIFT, this.rand) - gap / 2, gap); // a little higher
+    if (index <= G.EASE_UNTIL + 1) return nearTop(gap, prevCentre, G.MAX_SHIFT, this.rand);
     return super.gapTop(index, gap, prevCentre, speed);
   }
 
@@ -155,8 +180,8 @@ class GuidedCourse extends Course {
 
 // Small small mode at `level` (3 = easiest, 1 = nearly normal).
 class LearnerCourse extends Course {
-  constructor(level) {
-    super('learner');
+  constructor(level, opts = {}, mode = 'learner') {
+    super(mode, opts);
     this.level = level;
     this.k = level / CONFIG.LEARNER.LEVELS; // 1 at level 3: all the way to the easy value
   }
@@ -165,7 +190,7 @@ class LearnerCourse extends Course {
 
   // No speed-up after 20 Bites at any level.
   speed() { return this.ease(CONFIG.SCROLL_SPEED, CONFIG.LEARNER.EASY.SCROLL_SPEED); }
-  gap() { return Math.round(this.ease(CONFIG.GAP_SIZE, CONFIG.LEARNER.EASY.GAP_SIZE)); }
+  baseGap() { return Math.round(this.ease(CONFIG.GAP_SIZE, CONFIG.LEARNER.EASY.GAP_SIZE)); }
   spacing() { return Math.round(this.ease(CONFIG.PAIR_SPACING, CONFIG.LEARNER.EASY.PAIR_SPACING)); }
   smokeDeadly() { return this.level < CONFIG.LEARNER.SMOKE_HARMLESS_FROM; }
   noiseOn() { return false; }
@@ -174,8 +199,16 @@ class LearnerCourse extends Course {
   freeKnock() { return this.level >= CONFIG.LEARNER.FREE_KNOCK_FROM; }
 }
 
-export function makeCourse(mode, level = 0) {
-  if (mode === 'guided' || mode === 'practice') return new GuidedCourse(mode);
-  if (mode === 'learner') return new LearnerCourse(level);
-  return new Course('classic');
+// mode: classic | guided | practice | learner, and with DAILY_ROOM daily |
+// dailyPractice | challenge. level: Small small's level (0: off); a Small
+// small player flies the Daily Room and its practice at their level.
+// opts: { rand, byGaps } for a seeded room (src/rng.js).
+export function makeCourse(mode, level = 0, opts = {}) {
+  if (mode === 'guided' || mode === 'practice') return new GuidedCourse(mode, opts);
+  if (mode === 'learner') return new LearnerCourse(level, opts);
+  if (mode === 'daily' || mode === 'dailyPractice') {
+    const o = { ...opts, opening: true };
+    return level > 0 ? new LearnerCourse(level, o, mode) : new Course(mode, o);
+  }
+  return new Course(mode === 'challenge' ? 'challenge' : 'classic', opts);
 }

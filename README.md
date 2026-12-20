@@ -70,6 +70,8 @@ src/
   mosquito.js     Amos: flap, gravity, ceiling stop, drawing
   obstacles.js    obstacle pairs, scrolling, scoring
   course.js       each mode's numbers: speed, gap size, spacing, gap heights, the difficulty ramp
+  rng.js          seeded random streams for rooms everyone flies alike (Daily Room, Beat my round)
+  daily.js        the Daily Room: today's try, its gameplay key, retries, share text, stamps
   guide.js        the guided first flight's words, guide line and flap arc
   learner.js      Small small mode: who is offered it, moving between its levels
   nepa.js         power event, lighting, fan gusts, wind lines, banners
@@ -148,6 +150,9 @@ Five features, each with its own switch near the end of [`src/config.js`](src/co
 | `guided` | the guided first flight, and How to fly | no |
 | `practice` | the opening replayed after crashes (`CRASH_TIPS`) | no |
 | `learner` | Small small | no |
+| `daily` | the Daily Room's official flight (`DAILY_ROOM`) | on the Today board only |
+| `practice` | also a practice flight of the Daily Room | no |
+| `challenge` | a friend's room from a Beat my round link (`DAILY_ROOM`) | no |
 
 Rounds that aren't `classic` show a tag (Practice, Small small) in the corner and on the game over card. They never set a best, never ask for a run token and never post. Neither do recording-mode or debug rounds.
 
@@ -281,6 +286,84 @@ Under "You no see road?!", the game over screen shows a Pidgin line that matches
 
 The game picks at random from the crash's group plus `general`. If the light was on when he crashed, it uses the `lit` group instead. It never shows the same line twice in a row while there's another to choose. Edit, add or remove lines freely; an empty group is fine.
 
+## Phase 2.2: the Daily Room (`DAILY_ROOM`)
+
+One room a day, the same for everyone, with one official flight at it; and **Beat my round**, a link that lets a friend fly the exact room you just flew. Both sit behind one switch, `DAILY_ROOM` in [`src/config.js`](src/config.js), **off by default**. With it off the game plays exactly as before: the 40 autopilot rounds again gave the same scores, crashes and frame counts as the version before Phase 2.1, the tile and the Today tab stay hidden, links are ignored and nothing talks to `/api/daily`. The words are in `CONFIG.DAILY` and `CONFIG.BEAT`; the code is in [`src/daily.js`](src/daily.js) (today's try), [`src/rng.js`](src/rng.js) (seeded rooms) and the Worker.
+
+### How it plays
+
+- **Calendar tile.** Under Tap to fly on the title screen: "Today's room #12 · 1 official try", the date, and this week's attendance stamps. A shared link, `amoskito.app/daily/12`, opens the game on that tile (and the commit screen, if today's try is still open). An old room's link opens today's room. The Worker turns `/daily/12` into `/?daily=12` (`run_worker_first` in [`wrangler.jsonc`](wrangler.jsonc)).
+- **Warm-up first.** Tap to fly as usual plays a normal round (or the guided flight). Warm-ups never use today's room, and the room can't be practised until its official try is spent.
+- **Commit screen.** Tapping the tile shows "Your first flight counts. You fit practise after." and, before launch, that leaving or reloading after launch spends the try. Only **Start official flight** and then the launch tap spend it: Start fetches the try from the server and the game waits on "tap to fly" with an **Official · Room #12** tag; a reload at that point keeps the try.
+- **The first three gaps are spacious for everyone** (`DAILY.OPENING_*`: 25% taller, each within 48 px of the last).
+- **Result card.** "Daily Room #12", a one-line recap of what got Amos, the score, the rank ("#4 of 41 today") and the round's emoji story. **Practise this room** sits where Fly again usually is, marked "Unranked · same room"; under it **Share today's result** and **Today's board**. A guest can put a name on today's board from the card. **Back to the normal game** leaves the room.
+- **Afterwards** the tile shows the locked result ("Room #12 · 23 Bites · #4 today") and the time to tomorrow's room, at midnight Lagos time. It turns over by itself at midnight.
+- **Attendance stamps.** Seven, Monday to Sunday, one for each day the player launched the Daily Room. No streaks. The days are kept in `amoskito.dailyDays` (for Phase 2.3's outfits at 7, 30 and 100 days; `daily.totalDays()`).
+- **Today board.** A third tab next to This week and All time: today's official flights, equal scores sharing a place. Guests appear as "Guest mosquito". Small small flights aren't on it.
+- **Share today's result** shares the text below and the WANTED poster stamped **ROOM #12**, with "Fly today's room at amoskito.app". The player's outfit is Phase 2.3.
+
+```
+Amos Kito, Daily Room #12
+23 Bites · 1 dodge · 1 NEPA survived
+🦟🦟🦟💡🦟👋💥
+Oga clap for me! How far you go reach?
+amoskito.app/daily/12
+```
+
+Each 🦟 is 5 Bites, 💡 a NEPA event survived and 👋 a dodged swat, in the order they happened; the last sign is how the round ended (👏 Oga's clap, 💥 anything else, with "I no see road!" instead of "Oga clap for me!"). Nothing in it gives the room away.
+
+### Fair play
+
+- **The Worker publishes each day's room**: `GET /api/daily` gives the Lagos date, the room number (room #1 is `DAILY.EPOCH`, 21 December 2026), the seed (a hash of the date) and the rules and course versions. The game refuses to start an official flight, and the Worker refuses the try, when its rules version (`CONFIG.rulesVersion()`) or course version (`CONFIG.COURSE_VERSION`) doesn't match `DAILY` in the Worker; the tile then says "New rules today. Reload the game to fly."
+- **The course has its own random streams.** A room's seed feeds one stream for the obstacles (where each gap sits, bedpost or coil) and one for NEPA (when it cuts, how long the light stays, which way the gusts start). Visual randomness (wind lines, game over lines, sound) stays on `Math.random`, and nothing a player does draws from the streams, so the layout is the same on every phone and computer. A seeded room ramps up by gaps cleared instead of Bites, so a NEPA or dodge bonus can't change what comes next. The swat still depends on how noisily the player taps.
+- **One official try per Lagos date per gameplay key.** Each browser makes an anonymous gameplay key (`amoskito.playKey`), separate from the usage counters' device ID; the server keeps only its hash. Guests keep their result if they later pick a name: the name box sends the key, and the Worker puts the name on every Daily try from that browser.
+- **The try is claimed, not just played.** It is stored as `issued` (Start official flight), `started` (the launch tap), `submitted` or `abandoned`, and only moves forward. Asking again returns the same state, so two tabs share one try: the same token, and only the first launch flies it (the other tab's flight becomes practice: "Your try don start for another tab. This one na practice.").
+- **Hidden tab, reload, closed tab.** The game pauses when the tab is hidden, as it always has. Leaving the page mid-flight tells the server at once (`sendBeacon`), and a reload is caught on the next load even if that message was lost (the flying tab marks itself in `sessionStorage`); either way the try is recorded as `abandoned`, apart from a real zero. A second tab opened meanwhile sees "flying in another tab" from the first tab's heartbeat instead. A try left `started` for 6 hours counts as abandoned.
+- **Lost connection.** The result is kept in `amoskito.daily` and retried every 15 seconds, when the browser comes back online, and on the next load. A late upload counts for the day the try started, within the run token's 6 hours. Launching while offline is allowed; the server then times the round from Start official flight.
+- **Score checks** are the normal ones: the score must be possible in the time the server saw (`maxBites`, with the try's rules version), and refusals go to `rejections` as `daily_too_high`, `daily_bad_score`, `daily_old_run`, `daily_other_tab` or `daily_abandoned`.
+- **Small small players** fly the room at their assist level (and the commit screen says so), can share, and don't post to the Today board.
+- **Debug keys** used mid-flight spend the try without counting the result.
+- **Known limit:** clearing the browser, or using a second name on another browser, gives another try.
+
+### Beat my round
+
+After a normal round, **Challenge a friend with this room** under the score shares a link, `amoskito.app/?r=<seed>.<score>.<course version>&n=<name>`. The friend's next round (after the guided flight, for a new player) replays that exact room, with a purple banner: "Zamai dey challenge you: beat 23 in the same room". After their round the card says "You beat Zamai by 4!" (or "Zamai still dey lead by 2!", or "Level with Zamai!"), and Fly again tries the same room again until **Back to the normal game**. Challenge rounds are unranked, because the room is known in advance; they're tagged "Challenge" and sent as mode `challenge`. A link made with another `COURSE_VERSION` isn't replayed (a fresh room instead, with a note). With `DAILY_ROOM` on, every normal round gets its own seed so that it can be challenged; nobody knows a seed before the round, so the weekly board is as fair as before.
+
+**One change to the normal game with the switch on:** seeded rounds speed up by gaps cleared rather than by Bites, so they speed up a little later after NEPA and dodge bonuses. (One of the 47 Phase 2.1 checks, which expects the score to read exactly 10 when the first milestone chime plays, sees 11 with the switch on, because that seed's room gave a NEPA +3 at 8; the chime and pulse are unchanged.)
+
+### The Worker and the database
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/daily` | today's room, and with the `X-Play-Key` header, this browser's try |
+| `POST /api/daily/claim` | Start official flight: issues the try, or returns its state |
+| `POST /api/daily/start` | the launch tap: one tab (its `nonce`) gets the flight; `expired` if issued before midnight |
+| `POST /api/daily/submit` | the result; sending it again returns the stored result |
+| `POST /api/daily/abandon` | left mid-flight |
+| `GET /api/leaderboard?period=today` | the Today board |
+| `GET /daily/12` | redirects to `/?daily=12` |
+
+[`migrations/0006_daily_room.sql`](migrations/0006_daily_room.sql) only adds a table, `daily_tries` (date, key hash, room, rules, assist level, state, times, score, gaps, player). **Apply it to the live database before deploying a Worker with `DAILY_ROOM` on**:
+
+```powershell
+npx wrangler d1 migrations apply amos-kito --remote
+```
+
+The privacy note now lists Daily Room tries. To see today's tries:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT day, room, state, COUNT(*) AS tries, SUM(assist > 0) AS small_small, ROUND(AVG(score), 1) AS avg_score FROM daily_tries GROUP BY day, state ORDER BY day DESC LIMIT 30"
+```
+
+### Tests run
+
+All against the local stack (the Worker on a SQLite stand-in for D1, with a movable server clock), Edge at 360x640:
+
+- **The API** (40 checks): today's room and its links; wrong rules or course version refused; four claims at once give one try; two launches at once give one flight; the other tab can't post; **zero** scores post as a real 0; **retries** return the stored result and can't change it; reload after launch is `abandoned` and can't post later, while abandoning before launch spends nothing; impossible scores refused and logged; **ties** share a rank (30, 30, 12, 0 rank 1, 1, 3, 4); Small small posted without a rank; a guest's result keeps its new name; a launch while **offline** still posts; the **midnight rollover** (a new day, room and seed; a try issued before midnight and launched after is closed and today's is open; a try started before midnight and posted after counts for its own day and not the new board; after 6 hours, refused and abandoned); the counters.
+- **In the browser** (55 checks): everything on the screens above; a warm-up round isn't today's room; a reload before launch keeps the try; practice flies the same pairs and NEPA timing as the official flight with a different pilot, and posts nothing; **two tabs** (one try, the second launch becomes practice, a third tab sees "flying in another tab", the zero posts and ranks); reload after launch (and with the abandon message blocked); **lost connection** (kept, "we go post am", posted when back online; a blocked upload kept across a reload and posted on the next load); Small small; Beat my round (same pairs and NEPA for the friend, the "You beat" line, old links); the switch off; and the tile turning over at **midnight** with Monday's stamp kept.
+- **The same course on a phone and a computer**: 300 seconds of pairs and the NEPA timings generated on Edge as a desktop and as an Android phone (touch, 3x pixels, mobile user agent) match exactly, and a practice flight on the phone lays out like the computer's official flight.
+- The Phase 2.1 checks: 47/47 with the switch off.
+
 ## Sound
 
 The buzz, snoring, distant generator, fan, light switch, bulb flicker, power cut, crash thud and the swat's whoosh and clap are all synthesised in code with the Web Audio API, so there are no sound licences to track. Sound starts on the first tap, as browsers require.
@@ -365,7 +448,7 @@ Removal requests go to banjezamai@gmail.com, the contact email in the privacy no
 To remove a player who asks, delete their scores, then their name:
 
 ```powershell
-npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM rejections WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM players WHERE name = 'Their Name'"
+npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM rejections WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM daily_tries WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM players WHERE name = 'Their Name'"
 ```
 
 The device ID isn't linked to a name, so there's nothing in `events` to delete for a removal request.
@@ -380,7 +463,7 @@ Names must be 2 to 20 characters: letters, numbers, spaces and `. , ' - _ ! ? &`
 
 ### Score checks
 
-1. When a normal round starts, the game asks the server for a **run token**, saying the round's mode and rules version. The server stores both with its own clock time. Only `classic` runs can post. Guided, practice, Small small, recording and debug rounds never ask.
+1. When a normal round starts, the game asks the server for a **run token**, saying the round's mode and rules version. The server stores both with its own clock time. Only `classic` runs can post. Guided, practice, Small small, challenge, recording and debug rounds never ask. The Daily Room has its own check (see [Fair play](#fair-play)).
 2. A score must come with that token. Each token works once and expires after 6 hours.
 3. The server works out how long the round lasted and refuses any score above what's possible in that time. The limit is one setting, `SCORE_LIMIT` at the top of [`worker/index.js`](worker/index.js): one obstacle pair per 1.4 s, plus 3 Bites per NEPA event (the first possible at 13 s, then at most one per 25 s), times a 1.5 margin for the speed-up, plus 5. For example, a 60 s round can claim at most 81 Bites; a perfect one gets about 59. Runs started under rules version 2 (`DODGE_REWARD` on; `RULES` in the Worker) may claim `DODGE_BONUS` (4) more. An unknown rules version is refused when the run starts. Runs stored before [`migrations/0005_run_rules.sql`](migrations/0005_run_rules.sql) count as classic, rules 1.
 4. Submissions are rate-limited per account (12 a minute, 300 an hour) and per IP address (60 a minute), and new names per IP address (30 an hour). The per-IP limits are generous because Nigerian mobile networks put many phones behind one address. They're in `RATE_LIMITS`.
@@ -409,7 +492,7 @@ npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE pl
 
 **Recording mode** (`?record=1`) leaves out the HTML screens, so promo clips keep the canvas-drawn game over screen. It also sends no usage counters, counts no sessions and never shows the home screen note.
 
-If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing. Phase 2 adds two, and both only add columns: `0004_event_details.sql` (the counters' mode, gaps, cause, first session) and `0005_run_rules.sql` (each run's mode and rules version). Apply both before deploying the Worker that uses them, or saving counters and starting rounds will fail:
+If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing. Phase 2 adds three, and they only add columns or tables: `0004_event_details.sql` (the counters' mode, gaps, cause, first session), `0005_run_rules.sql` (each run's mode and rules version) and `0006_daily_room.sql` (the Daily Room's tries). Apply each before deploying the Worker that uses it, or saving counters, starting rounds or the Daily Room will fail:
 
 ```powershell
 npx wrangler d1 migrations apply amos-kito --remote
@@ -462,8 +545,8 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | `swat_dodged` | | the clap closed without Amos in the band |
 | `swat_death` | the score | the swat caught him (also sent with that round's `round_end`) |
 | `new_best` | the score | |
-| `share_tap` | the score | `game_over`, `new_best` (the strip) or `challenge` (leaderboard) |
-| `share_done` | the score | `sheet` (share sheet finished), `download` (image saved, text copied) or `challenge` |
+| `share_tap` | the score | `game_over`, `new_best` (the strip), `challenge` (leaderboard), `daily` (Share today's result) or `beat` (Challenge a friend with this room) |
+| `share_done` | the score | `sheet` (share sheet finished), `download` (image saved, text copied), `challenge`, `daily` or `beat` |
 | `name_saved` | | `game_over` or `board` |
 | `home_prompt_shown` | | `native` or `ios` |
 | `home_prompt_accepted` | | `native` or `ios` (tapped Add) |
@@ -474,7 +557,7 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 
 | Field | Column | Values | On |
 | --- | --- | --- | --- |
-| mode | `mode` | `classic` (the normal game), `guided` (guided first flight), `learner` (Small small), `practice` (the guided opening replayed after crashes), and later `daily` and `chill` | both |
+| mode | `mode` | `classic` (the normal game), `guided` (guided first flight), `learner` (Small small), `practice` (the guided opening replayed after crashes, or a Daily Room practice), `daily` (the Daily Room's official flight), `challenge` (Beat my round), and later `chill` | both |
 | first session | `first_session` | `1` in the device's first session, else `0` | both |
 | gaps cleared | `gaps` | obstacle pairs passed: the score without NEPA or dodge bonuses | `round_end` |
 | what killed Amos | `cause` | `floor`, `clothes`, `bedpost`, `coil`, `smoke` (the coil's smoke), `swat` | `round_end` |
@@ -487,7 +570,7 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | `learner_on` | rounds played so far | `auto` (said yes to the offer) or `chosen` |
 | `learner_graduated` | rounds played so far | `auto` or `chosen` |
 | `dodge_reward` | Bites given for a dodged swat | |
-| `daily_start` / `daily_end` | the score | `daily_end`: `submitted` or `abandoned` |
+| `daily_start` / `daily_end` | the score | `daily_start`: the launch tap of an official flight. `daily_end`: `submitted` (posted) or `abandoned` (left mid-flight) |
 | `daily_share` | the score | |
 | `mission_done` | Bites awarded | the mission id |
 | `cosmetic_unlocked` / `cosmetic_worn` | total Bites | the cosmetic id |

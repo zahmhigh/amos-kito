@@ -127,7 +127,8 @@ function drawAnkara(ctx, tile) {
 // The card as a canvas. { name, score, newBest }
 // label: '' for the normal game; "Small small" or "Practice" puts a ribbon
 // across the mugshot's corner, so a learner's card never passes for a ranked one.
-export async function drawCard({ name, score, newBest, label = '', cap = false }) {
+// room (DAILY_ROOM): the Daily Room's number; stamps "ROOM #12" on the mugshot.
+export async function drawCard({ name, score, newBest, label = '', cap = false, room = 0 }) {
   const [[tile, amos], , capImg] = await Promise.all([
     loadImages(),
     loadFonts(),
@@ -169,6 +170,7 @@ export async function drawCard({ name, score, newBest, label = '', cap = false }
     ctx.drawImage(capImg, box.x + 20 + 204 * k, box.y + (box.h - ah) / 2 - 6 * k, capImg.width * k, capImg.height * k);
   }
   if (label) drawRibbon(ctx, label, box);
+  if (room) drawStamp(ctx, `ROOM #${room}`, box);
 
   // Name, "New best!", score.
   let y = newBest ? 1150 : 1200;
@@ -186,10 +188,32 @@ export async function drawCard({ name, score, newBest, label = '', cap = false }
   ctx.fillRect(rb.x, rb.y, rb.w, rb.h);
   ctx.lineWidth = 5;
   ctx.strokeRect(rb.x, rb.y, rb.w, rb.h);
-  line(ctx, 'Beat my score at', W / 2, rb.y + 94, { size: 86, font: SANS, weight: '800', maxW: rb.w - 60 });
+  line(ctx, room ? 'Fly today’s room at' : 'Beat my score at', W / 2, rb.y + 94, { size: 86, font: SANS, weight: '800', maxW: rb.w - 60 });
   line(ctx, 'amoskito.app', W / 2, rb.y + 198, { size: 112, font: SANS, weight: '900', maxW: rb.w - 60 });
 
   return canvas;
+}
+
+// A red rubber stamp over the mugshot's bottom left corner: "ROOM #12".
+function drawStamp(ctx, text, box) {
+  ctx.save();
+  ctx.translate(box.x + 190, box.y + box.h - 70);
+  ctx.rotate(-0.16);
+  ctx.font = `900 84px ${POSTER}`;
+  const w = Math.min(560, ctx.measureText(text).width + 70);
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = RED;
+  ctx.lineWidth = 9;
+  ctx.strokeRect(-w / 2, -62, w, 124);
+  ctx.lineWidth = 3;
+  ctx.strokeRect(-w / 2 + 12, -50, w - 24, 100);
+  ctx.fillStyle = 'rgba(255, 244, 220, 0.75)';
+  ctx.fillRect(-w / 2 + 14, -48, w - 28, 96);
+  ctx.fillStyle = RED;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, 6, w - 60);
+  ctx.restore();
 }
 
 // A green sash across the mugshot's top right corner.

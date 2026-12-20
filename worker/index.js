@@ -4,8 +4,17 @@
 //   POST /api/runs                 start a round        -> { run, startedAt }
 //   POST /api/players              claim a name         -> { token, player, result, scoreError }
 //   POST /api/scores               score a round (auth) -> { result }
-//   GET  /api/leaderboard?period=  week | all (auth optional) -> { entries, me, resetsAt }
+//   GET  /api/leaderboard?period=  week | all | today (auth optional) -> { entries, me, resetsAt }
 //   POST /api/events               anonymous usage counters -> 204
+//
+// The Daily Room (Phase 2.2). The browser sends its anonymous gameplay key in
+// an X-Play-Key header; one official try per Lagos date per key.
+//   GET  /api/daily                today's room       -> { day, room, seed, rules, course, now, nextAt, me }
+//   POST /api/daily/claim          Start official flight -> { state, token }
+//   POST /api/daily/start          the launch tap     -> { ok, state }
+//   POST /api/daily/submit         the result         -> { state, score, rank, total, assist }
+//   POST /api/daily/abandon        reloaded mid-flight -> { state }
+//   GET  /daily/12                 a shared Daily link: redirects to /?daily=12
 //
 // Players are a name plus a secret key the phone keeps (sent as a Bearer
 // token). Every score must come with the run token issued when its round
@@ -38,6 +47,17 @@ export const RULES = {
 // run (an older or changed client), but can never claim it.
 const RANKED_MODES = ['classic'];
 
+// The Daily Room. Each Lagos date has one room: its number counts from
+// EPOCH (room #1), and its seed is a hash of the date, the same for everyone.
+// Official play is refused unless the game's rules version and course
+// version (CONFIG.rulesVersion() and CONFIG.COURSE_VERSION) match these.
+export const DAILY = {
+  EPOCH: '2026-12-21',     // room #1 (a Monday)
+  RULES: 2,                // DODGE_REWARD on
+  COURSE: 1,               // CONFIG.COURSE_VERSION
+  MAX_ASSIST: 3,           // Small small levels
+};
+
 // [most requests, per this many seconds]. Generous per IP address, because
 // Nigerian mobile networks put many phones behind one address.
 const RATE_LIMITS = {
@@ -46,6 +66,7 @@ const RATE_LIMITS = {
   scorePerIp: [60, 60],
   namePerIp: [30, 3600],
   runPerIp: [120, 60],
+  dailyPerIp: [120, 60],
   eventsPerDevice: [20, 60],
   eventsPerDeviceDay: [500, 86400],
 };
@@ -58,8 +79,8 @@ const EVENTS = {
   round_start: null,
   round_end: null,
   new_best: null,
-  share_tap: ['game_over', 'new_best', 'challenge'],
-  share_done: ['sheet', 'download', 'challenge'],
+  share_tap: ['game_over', 'new_best', 'challenge', 'daily', 'beat'],
+  share_done: ['sheet', 'download', 'challenge', 'daily', 'beat'],
   name_saved: ['game_over', 'board'],
   home_prompt_shown: ['native', 'ios'],
   home_prompt_accepted: ['native', 'ios'],
@@ -89,7 +110,7 @@ const EVENT_FIELDS = {
   round_start: ['mode', 'first'],
   round_end: ['mode', 'first', 'gaps', 'cause'],
 };
-const MODES = ['classic', 'guided', 'learner', 'daily', 'practice', 'chill'];
+const MODES = ['classic', 'guided', 'learner', 'daily', 'practice', 'chill', 'challenge'];
 const CAUSES = ['floor', 'clothes', 'bedpost', 'coil', 'smoke', 'swat'];
 
 const MAX_SCORE = 100000;
@@ -134,6 +155,11 @@ function looksRude(name) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // A shared Daily link (amoskito.app/daily/12) opens the game on that
+    // day's tile; an old one opens today's room. The page uses relative
+    // paths, so send it to the root rather than serving it here.
+    const daily = url.pathname.match(/^\/daily(?:\/(\d{1,6}))?\/?$/);
+    if (daily) return Response.redirect(`${url.origin}/?daily=${daily[1] || ''}`, 302);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
       return await route(request, env, url);
@@ -173,6 +199,11 @@ async function route(request, env, url) {
   if (p === '/api/scores' && m === 'POST') return postScore(request, env);
   if (p === '/api/leaderboard' && m === 'GET') return leaderboard(request, env, url);
   if (p === '/api/events' && m === 'POST') return postEvents(request, env);
+  if (p === '/api/daily' && m === 'GET') return dailyToday(request, env);
+  if (p === '/api/daily/claim' && m === 'POST') return dailyClaim(request, env);
+  if (p === '/api/daily/start' && m === 'POST') return dailyStart(request, env);
+  if (p === '/api/daily/submit' && m === 'POST') return dailySubmit(request, env);
+  if (p === '/api/daily/abandon' && m === 'POST') return dailyAbandon(request, env);
   throw new HttpError(404, 'not_found', 'Not found');
 }
 
@@ -400,6 +431,12 @@ async function createPlayer(request, env) {
     throw e;
   }
 
+  // Daily Room tries flown as a guest from this browser now carry the name.
+  if (typeof body.playKey === 'string' && PLAY_KEY_RE.test(body.playKey)) {
+    await env.DB.prepare('UPDATE daily_tries SET player_id = ? WHERE key_hash = ? AND player_id IS NULL')
+      .bind(id, await sha256(`play:${body.playKey}`)).run();
+  }
+
   // Post the round they just played, if it checks out. The name is theirs either way.
   let result = null;
   let scoreError = null;
@@ -431,6 +468,7 @@ async function postScore(request, env) {
 
 async function leaderboard(request, env, url) {
   const now = Date.now();
+  if (url.searchParams.get('period') === 'today') return todayBoard(request, env, now);
   const which = url.searchParams.get('period') === 'all' ? 'all' : 'week';
   const period = which === 'all' ? 'all' : weekPeriod(now);
   const player = await playerFromAuth(request, env, false);
@@ -522,4 +560,246 @@ async function postEvents(request, env) {
     ...events.map((e) => insert.bind(day, device, e.name, e.n, e.detail, e.gaps, e.mode, e.cause, e.first)),
   ]);
   return new Response(null, { status: 204 });
+}
+
+// ---- The Daily Room ----
+
+const PLAY_KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const GUEST_NAME = 'Guest mosquito';
+
+function dayString(day) {
+  return new Date(day * DAY_MS).toISOString().slice(0, 10);
+}
+
+// Today's room: Lagos date, room number, seed, and the rules it's flown by.
+export async function dailyInfo(now) {
+  const dayNum = lagosDay(now);
+  const day = dayString(dayNum);
+  const epoch = Math.floor(Date.parse(`${DAILY.EPOCH}T00:00:00Z`) / DAY_MS);
+  const seed = parseInt((await sha256(`amoskito-daily:${day}`)).slice(0, 8), 16);
+  return {
+    day,
+    room: Math.max(1, dayNum - epoch + 1),
+    seed,
+    rules: DAILY.RULES,
+    course: DAILY.COURSE,
+    now,
+    nextAt: (dayNum + 1) * DAY_MS - LAGOS_OFFSET_MS, // midnight, Lagos time
+  };
+}
+
+async function playKeyHash(request, required = true) {
+  const k = request.headers.get('x-play-key') || '';
+  if (!PLAY_KEY_RE.test(k)) {
+    if (required) throw new HttpError(400, 'key', 'Bad gameplay key');
+    return null;
+  }
+  return sha256(`play:${k}`);
+}
+
+async function dailyLimit(env, request) {
+  if (!(await allow(env, `daily:ip:${await ipKey(request)}`, RATE_LIMITS.dailyPerIp))) {
+    throw new HttpError(429, 'rate', 'Too many requests. Try again in a minute.');
+  }
+}
+
+// A try left 'started' for longer than a run token lives was never finished.
+async function expireTry(env, row, now) {
+  if (row && row.state === 'started' && now - row.started_at > RUN_TTL_MS) {
+    await env.DB.prepare("UPDATE daily_tries SET state = 'abandoned', ended_at = ? WHERE token = ? AND state = 'started'")
+      .bind(now, row.token).run();
+    row.state = 'abandoned';
+  }
+  return row;
+}
+
+// Today's board: submitted tries without assist, one per named player (their
+// first), guests as themselves. Equal scores share a rank.
+async function todayRows(env, day) {
+  const { results } = await env.DB.prepare(
+    `SELECT t.key_hash, t.score, t.ended_at, t.player_id, p.name FROM daily_tries t
+     LEFT JOIN players p ON p.id = t.player_id
+     WHERE t.day = ? AND t.state = 'submitted' AND t.assist = 0 ORDER BY t.ended_at ASC`,
+  ).bind(day).all();
+  const seen = new Set();
+  const rows = [];
+  for (const r of results) {
+    if (r.player_id) {
+      if (seen.has(r.player_id)) continue;
+      seen.add(r.player_id);
+    }
+    rows.push(r);
+  }
+  rows.sort((a, b) => b.score - a.score || a.ended_at - b.ended_at);
+  let rank = 0;
+  rows.forEach((r, i) => {
+    if (i === 0 || r.score !== rows[i - 1].score) rank = i + 1;
+    r.rank = rank;
+  });
+  return rows;
+}
+
+function standingIn(rows, keyHash, playerId) {
+  return rows.find((r) => r.key_hash === keyHash || (playerId && r.player_id === playerId)) || null;
+}
+
+// What this key did today, for the tile and the result card.
+async function myTry(env, info, keyHash, playerId) {
+  const row = await expireTry(env, await env.DB.prepare('SELECT * FROM daily_tries WHERE day = ? AND key_hash = ?')
+    .bind(info.day, keyHash).first(), info.now);
+  if (!row) return null;
+  const me = { state: row.state, room: row.room, assist: row.assist, score: row.score };
+  if (row.state === 'submitted') {
+    const rows = await todayRows(env, info.day);
+    const s = standingIn(rows, keyHash, playerId);
+    me.rank = s && !row.assist ? s.rank : null;
+    me.total = rows.length;
+  }
+  return me;
+}
+
+async function dailyToday(request, env) {
+  const info = await dailyInfo(Date.now());
+  const keyHash = await playKeyHash(request, false);
+  const player = await playerFromAuth(request, env, false);
+  info.me = keyHash ? await myTry(env, info, keyHash, player && player.id) : null;
+  return json(info);
+}
+
+// Start official flight: issue the try (or hand back the one already issued).
+// Asking again returns the same state, so two tabs never get two tries.
+async function dailyClaim(request, env) {
+  await dailyLimit(env, request);
+  const keyHash = await playKeyHash(request);
+  const body = await readJson(request);
+  const info = await dailyInfo(Date.now());
+  if (body.rules !== info.rules || body.course !== info.course) {
+    throw new HttpError(409, 'rules', 'Today’s room needs the latest version of the game. Reload to fly it.');
+  }
+  const assist = Number.isInteger(body.assist) && body.assist >= 0 && body.assist <= DAILY.MAX_ASSIST ? body.assist : 0;
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO daily_tries (day, key_hash, room, rules, assist, token, state, issued_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'issued', ?)`,
+  ).bind(info.day, keyHash, info.room, info.rules, assist, randomId(), info.now).run();
+  const row = await expireTry(env, await env.DB.prepare('SELECT * FROM daily_tries WHERE day = ? AND key_hash = ?')
+    .bind(info.day, keyHash).first(), info.now);
+  if (row.state === 'issued') {
+    // The assist level is whatever it is when the try is flown.
+    if (row.assist !== assist) await env.DB.prepare('UPDATE daily_tries SET assist = ? WHERE token = ?').bind(assist, row.token).run();
+    return json({ state: 'issued', token: row.token, day: row.day, room: row.room });
+  }
+  const me = await myTry(env, info, keyHash, null);
+  return json({ ...me, day: row.day });
+}
+
+async function tryByToken(env, body) {
+  if (typeof body.token !== 'string' || !body.token) throw new HttpError(400, 'token', 'Bad try');
+  const row = await env.DB.prepare('SELECT * FROM daily_tries WHERE token = ?').bind(body.token).first();
+  if (!row) throw new HttpError(404, 'token', 'Unknown try');
+  return row;
+}
+
+// The launch tap: the try is spent. Only one tab (nonce) gets to fly it; the
+// same tab asking again gets the same answer.
+async function dailyStart(request, env) {
+  await dailyLimit(env, request);
+  const body = await readJson(request);
+  const nonce = typeof body.nonce === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(body.nonce) ? body.nonce : null;
+  if (!nonce) throw new HttpError(400, 'nonce', 'Bad launch');
+  const row = await tryByToken(env, body);
+  const now = Date.now();
+  if (row.state === 'issued' && row.day !== dayString(lagosDay(now))) {
+    return json({ ok: false, state: 'expired' }); // issued before midnight, launched after: that room is closed
+  }
+  await env.DB.prepare("UPDATE daily_tries SET state = 'started', nonce = ?, started_at = ? WHERE token = ? AND state = 'issued'")
+    .bind(nonce, now, row.token).run();
+  const after = await env.DB.prepare('SELECT state, nonce FROM daily_tries WHERE token = ?').bind(row.token).first();
+  return json({ ok: after.state === 'started' && after.nonce === nonce, state: after.state });
+}
+
+// The result. Checked like any score against how long the server saw the
+// round last; a late upload counts for the day the try started, within the
+// run token's 6 hours. Sending it again returns the stored result.
+async function dailySubmit(request, env) {
+  await dailyLimit(env, request);
+  const body = await readJson(request);
+  const row = await tryByToken(env, body);
+  const player = await playerFromAuth(request, env, false);
+  const ip = await ipKey(request);
+  const now = Date.now();
+  const score = Number(body.score);
+  const log = (reason, extra = {}) => reject(env, { reason: `daily_${reason}`, player_id: player && player.id, ip, score: Number.isFinite(score) ? score : null, ...extra });
+
+  if (row.state === 'submitted') return json(await submittedResult(env, row, player));
+  if (row.state === 'abandoned') {
+    await log('abandoned');
+    throw new HttpError(409, 'abandoned', 'This try was left mid-flight, so it can’t be posted');
+  }
+  if (row.nonce && body.nonce !== row.nonce) {
+    await log('other_tab');
+    throw new HttpError(409, 'other_tab', 'This try was flown in another tab');
+  }
+  if (!Number.isInteger(score) || score < 0 || score > MAX_SCORE) {
+    await log('bad_score', { detail: String(body.score).slice(0, 40) });
+    throw new HttpError(400, 'score', 'Bad score');
+  }
+  // Launched while offline: the server never saw the launch, so the round is
+  // timed from Start official flight instead.
+  const startedAt = row.started_at || row.issued_at;
+  const seconds = (now - startedAt) / 1000;
+  if (now - startedAt > RUN_TTL_MS) {
+    await log('old_run', { seconds });
+    throw new HttpError(400, 'old', 'This result came back too late to count');
+  }
+  const limit = maxBites(seconds, row.rules);
+  if (score > limit) {
+    await log('too_high', { seconds, detail: `limit ${limit} rules ${row.rules}` });
+    throw new HttpError(400, 'score', 'That score doesn’t add up');
+  }
+  const gaps = Number.isInteger(body.gaps) && body.gaps >= 0 && body.gaps <= score ? body.gaps : null;
+  await env.DB.prepare(
+    `UPDATE daily_tries SET state = 'submitted', score = ?, gaps = ?, ended_at = ?, started_at = ?,
+       player_id = COALESCE(player_id, ?) WHERE token = ? AND state IN ('issued', 'started')`,
+  ).bind(score, gaps, now, startedAt, player ? player.id : null, row.token).run();
+  const fresh = await env.DB.prepare('SELECT * FROM daily_tries WHERE token = ?').bind(row.token).first();
+  return json(await submittedResult(env, fresh, player));
+}
+
+async function submittedResult(env, row, player) {
+  const rows = await todayRows(env, row.day);
+  const s = row.assist ? null : standingIn(rows, row.key_hash, player && player.id);
+  return { state: 'submitted', day: row.day, room: row.room, score: row.score, rank: s ? s.rank : null, total: rows.length, assist: row.assist };
+}
+
+// The page came back with the try still in flight: it was reloaded or closed.
+async function dailyAbandon(request, env) {
+  await dailyLimit(env, request);
+  const body = await readJson(request);
+  const row = await tryByToken(env, body);
+  await env.DB.prepare("UPDATE daily_tries SET state = 'abandoned', ended_at = ? WHERE token = ? AND state = 'started'")
+    .bind(Date.now(), row.token).run();
+  const after = await env.DB.prepare('SELECT state, score FROM daily_tries WHERE token = ?').bind(row.token).first();
+  return json({ state: after.state, score: after.score });
+}
+
+async function todayBoard(request, env, now) {
+  const info = await dailyInfo(now);
+  const player = await playerFromAuth(request, env, false);
+  const keyHash = await playKeyHash(request, false);
+  const rows = await todayRows(env, info.day);
+  const mine = keyHash || player ? standingIn(rows, keyHash, player && player.id) : null;
+  const entries = rows.slice(0, BOARD_SIZE).map((r) => ({
+    rank: r.rank,
+    name: r.name || GUEST_NAME,
+    score: r.score,
+    me: r === mine,
+  }));
+  let me = null;
+  if (mine) {
+    const above = rows.filter((r) => r.score > mine.score).pop() || null;
+    me = { name: mine.name || (player && player.name) || GUEST_NAME, rank: mine.rank, score: mine.score, above: above ? { name: above.name || GUEST_NAME, score: above.score } : null };
+  } else if (player) {
+    me = { name: player.name, rank: null, score: 0, above: null };
+  }
+  return json({ period: 'today', day: info.day, room: info.room, entries, total: rows.length, me, resetsAt: info.nextAt });
 }

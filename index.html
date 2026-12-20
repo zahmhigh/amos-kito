@@ -49,6 +49,28 @@
     <button id="skip-intro" class="title-link" data-ui hidden></button>
     <button id="how-to-fly" class="title-link" data-ui hidden></button>
 
+    <!-- The Daily Room (DAILY_ROOM, src/daily.js): the calendar tile on the
+         title screen, a friend's challenge banner, and the commit screen. -->
+    <button id="daily-tile" class="daily-tile" data-ui hidden>
+      <span class="dt-cal" aria-hidden="true"><span class="dt-mon"></span><span class="dt-day"></span></span>
+      <span class="dt-text"><span class="dt-line"></span><span class="dt-sub"></span></span>
+    </button>
+    <p id="beat-banner" class="beat-banner" data-ui hidden></p>
+    <section id="daily-commit" class="daily-commit" data-ui hidden role="dialog" aria-labelledby="dc-title">
+      <span class="tape l" aria-hidden="true"></span><span class="tape r" aria-hidden="true"></span>
+      <h2 id="dc-title" class="dc-title"></h2>
+      <p class="dc-text"></p>
+      <p class="dc-rule"></p>
+      <p class="dc-warn"></p>
+      <p class="dc-learner" hidden></p>
+      <ol class="stamps" aria-label="Days you flew the Daily Room this week"></ol>
+      <p class="dc-error" role="alert"></p>
+      <div class="dc-actions">
+        <button class="btn gold dc-start" type="button"></button>
+        <button class="btn secondary dc-later" type="button"></button>
+      </div>
+    </section>
+
     <!-- Title screen: "add to home screen" note, a paper like the wall notice (src/home.js).
          Its words are in CONFIG.HOME_PROMPT. -->
     <section id="home-note" class="home-note" data-ui hidden role="dialog" aria-labelledby="home-note-text">
@@ -89,6 +111,10 @@
           <p class="breakdown" hidden></p>
           <p class="best"></p>
           <p class="learner-note" hidden></p>
+          <p class="daily-rank" hidden></p>
+          <p class="daily-story" hidden></p>
+          <button class="link-btn beat-btn" data-act="beat" hidden></button>
+          <button class="link-btn normal-btn" data-act="normal" hidden></button>
           <div class="offer" hidden>
             <p class="offer-text"></p>
             <div class="row">
@@ -134,6 +160,7 @@
       <div class="tabs" role="tablist">
         <button role="tab" data-period="week" aria-selected="true">This week</button>
         <button role="tab" data-period="all" aria-selected="false">All time</button>
+        <button role="tab" data-period="today" aria-selected="false" hidden>Today</button>
       </div>
       <div id="board-podium" class="podium" hidden></div>
       <ol id="board-list"></ol>
@@ -164,6 +191,7 @@
         <li><b>A hashed key.</b> Your phone keeps a secret key that proves the name is yours. We only store a scrambled (hashed) copy of it.</li>
         <li><b>Your scores</b>, with the time you set them.</li>
         <li><b>A hashed IP address</b>, only to stop cheating and spam: to limit how often scores and names can be sent, and in a log of refused scores. We never store the address itself.</li>
+        <li><b>Daily Room tries.</b> If you fly the Daily Room, your browser makes up a second random key, only for the game (not the device ID below). We keep a scrambled (hashed) copy of it with each day's try: the room, when you started and finished, your score, whether you flew it Small small, and your name if you have one. That is how we keep it to one official try a day and rank today's board.</li>
         <li><b>An anonymous device ID.</b> The first time you play, your phone makes up a random number. It isn't linked to your name or IP address. With it we count, per day: visits, rounds played and their scores, new bests, taps on Share and shares sent, names saved, and whether you used the "add to home screen" note. That tells us how many people play and come back. Nothing else goes with it.</li>
       </ul>
       <h3>What we don't keep</h3>
@@ -171,7 +199,7 @@
         <li>No email, no phone number, no password.</li>
         <li>No ads, no outside analytics service, and no tracking across other sites. The counts above stay in our own database.</li>
       </ul>
-      <p>Your best score, your name, your key and the device ID also sit in this browser's storage on your phone. Clearing the browser's data removes them from your phone, and you start again with a new device ID.</p>
+      <p>Your best score, your name, your key, the Daily Room key and the device ID also sit in this browser's storage on your phone. Clearing the browser's data removes them from your phone, and you start again with a new device ID.</p>
       <h3>Remove your name</h3>
       <p>Email <a href="mailto:banjezamai@gmail.com?subject=Amos%20Kito%3A%20remove%20my%20name">banjezamai@gmail.com</a> with the name you used, and we'll delete it and its scores.</p>
     </section>

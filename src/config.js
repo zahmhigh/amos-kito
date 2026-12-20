@@ -402,6 +402,67 @@ export const CONFIG = {
   DODGE_VOICE_TEXT: 'E no catch am!',
   POPUP_S: 1.4,              // short lines beside the score ("+2 · Oga miss!", "Shake body!")
 
+  // ===================================================================
+  // --- Phase 2.2: the Daily Room and Beat my round (README "Daily Room") ---
+  // Off by default. With it off the game plays exactly as before.
+  DAILY_ROOM: false,
+  // Seeded rooms change how the course is made (src/course.js). Links and the
+  // Daily Room carry this, so a room is only ever flown by the rules it was
+  // made with. Raise it whenever a change to the course would lay out a
+  // seed differently.
+  COURSE_VERSION: 1,
+  DAILY: {
+    OPENING_GAPS: 3,         // the first three gaps are spacious for everyone...
+    OPENING_GAP_MULT: 1.25,  // ...25% taller than GAP_SIZE (238 px)...
+    OPENING_SHIFT: 48,       // ...each centre within 48 px of the last (the first, of Amos)
+    BITES_PER_MOSQUITO: 5,   // the shared result: one 🦟 per 5 Bites
+    RETRY_S: 15,             // a result that failed to upload is retried this often
+    HEARTBEAT_S: 1,          // a tab flying the official round says so this often...
+    ALIVE_S: 90,             // ...so another tab opened meanwhile doesn't call it abandoned
+                             //   (hidden tabs may only beat once a minute)
+    TILE: 'Today’s room #{n} · 1 official try',
+    TILE_READY: 'Room #{n} · your try is ready',
+    TILE_FLYING: 'Room #{n} · flying in another tab',
+    TILE_DONE: 'Room #{n} · {score}',
+    TILE_OFF: 'Today’s room is offline. Try again soon.',
+    TILE_UPDATE: 'New rules today. Reload the game to fly.',
+    NEXT: 'Next room in {t}',
+    COMMIT_TITLE: 'Daily Room #{n}',
+    COMMIT_TEXT: 'Same room for everybody today. One official flight.',
+    COMMIT_RULE: 'Your first flight counts. You fit practise after.',
+    COMMIT_WARN: 'Once you launch, leaving or reloading spends your try.',
+    COMMIT_LEARNER: 'You go fly am Small small. You fit share am, but e no go enter the Today board.',
+    START: 'Start official flight',
+    NOT_NOW: 'Not now',
+    LABEL: 'Official · Room #{n}',
+    PRACTICE_LABEL: 'Practice · Room #{n}',
+    PRACTISE: 'Practise this room',
+    NORMAL: 'Back to the normal game',
+    SHARE: 'Share today’s result',
+    BOARD: 'Today’s board',
+    OTHER_TAB: 'Your try don start for another tab. This one na practice.',
+    POSTING: 'Posting your result…',
+    RETRYING: 'No connection. Your result is saved; we go post am when you’re back online.',
+    NOT_POSTED: 'Your result could not be posted.',
+    LEARNER_NOTE: 'Small small: not on the Today board.',
+    DEBUG_NOTE: 'Debug keys used: this result doesn’t count.',
+  },
+  DAILY_KEY: 'amoskito.daily',        // today's try: { day, room, state, token, nonce, score, ... }
+  DAILY_DAYS_KEY: 'amoskito.dailyDays', // Lagos dates the player flew the Daily Room (attendance stamps)
+  PLAY_KEY: 'amoskito.playKey',       // anonymous gameplay key: one Daily try per day per key
+  // Beat my round: after a normal round, a link that replays the same room.
+  BEAT: {
+    BUTTON: 'Challenge a friend with this room',
+    SHARE: 'I got {score} in this room for Amos Kito. Fly the exact same room and beat me if you fit!',
+    BANNER: '{name} dey challenge you: beat {score} in the same room',
+    LABEL: 'Challenge',
+    WON: 'You beat {name} by {d}!',
+    LOST: '{name} still dey lead by {d}!',
+    TIE: 'Level with {name}!',
+    FRIEND: 'Your friend',
+    OLD: 'That challenge was made with an older version of the game. Here’s a fresh room.',
+  },
+
   // --- Storage ---
   BEST_KEY: 'amoskito.best',
   VETERAN_KEY: 'amoskito.scored5',  // set once a round reaches NOTICE_UNTIL_BITES

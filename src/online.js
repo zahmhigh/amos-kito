@@ -2,6 +2,7 @@
 // key live in localStorage; there's no password and no email.
 
 const PLAYER_KEY = 'amoskito.player';
+const PLAY_KEY = 'amoskito.playKey';      // the Daily Room's anonymous gameplay key (src/daily.js)
 const WEEK_KEY = 'amoskito.weekBest';     // { period, score }: this week's posted best
 const LAGOS_OFFSET_MS = 3600 * 1000;
 const DAY_MS = 86400 * 1000;
@@ -49,10 +50,17 @@ class ApiError extends Error {
   }
 }
 
-async function api(path, { method = 'GET', body, auth = false } = {}) {
+// The Daily Room's gameplay key, if this browser has one (never made here).
+function playKey() {
+  const k = read(PLAY_KEY);
+  return k && /^[A-Za-z0-9_-]{16,64}$/.test(k) ? k : null;
+}
+
+async function api(path, { method = 'GET', body, auth = false, play = false } = {}) {
   const headers = {};
   if (body) headers['content-type'] = 'application/json';
   if (auth && online.player) headers.authorization = `Bearer ${online.player.token}`;
+  if (play && playKey()) headers['x-play-key'] = playKey();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   let res;
@@ -89,7 +97,10 @@ export const online = {
 
   // Claim a name and post the round just played.
   async register(name, run, score) {
-    const d = await api('/api/players', { method: 'POST', body: { name, run, score } });
+    // The gameplay key goes too, so Daily Room results flown as a guest
+    // carry the new name.
+    const pk = playKey();
+    const d = await api('/api/players', { method: 'POST', body: pk ? { name, run, score, playKey: pk } : { name, run, score } });
     this.player = { token: d.token, name: d.player.name };
     store(PLAYER_KEY, this.player);
     this.noteResult(d.result);
@@ -104,7 +115,8 @@ export const online = {
   },
 
   leaderboard(period) {
-    return api(`/api/leaderboard?period=${period === 'all' ? 'all' : 'week'}`, { auth: true });
+    const p = period === 'all' || period === 'today' ? period : 'week';
+    return api(`/api/leaderboard?period=${p}`, { auth: true, play: p === 'today' });
   },
 
   // Rank and best a score posting came back with, kept for this week.

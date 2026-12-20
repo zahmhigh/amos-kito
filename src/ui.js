@@ -11,6 +11,7 @@ import { makeCard } from './sharecard.js';
 import { HomePrompt } from './home.js';
 import { shareMessage, legacyCopy } from './game.js';
 import { getImage } from './sprites.js';
+import { daily, dailyShareText, storyLine, summaryLine, recapLine, untilText } from './daily.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -83,6 +84,12 @@ export class Ui {
       this.joinFromBoard();
     });
     this.home = new HomePrompt(game, this);
+    // The Daily Room and Beat my round (DAILY_ROOM).
+    this.dailyTile = $('#daily-tile');
+    this.commit = $('#daily-commit');
+    this.beatBanner = $('#beat-banner');
+    this.dailyCard = null; // the result card's Daily Room round, while it shows
+    if (CONFIG.DAILY_ROOM) this.initDaily();
     // Guided first flight (GUIDED_FLIGHT): Skip intro on its title screen,
     // How to fly on the title screen afterwards.
     this.skipIntro = $('#skip-intro');
@@ -124,6 +131,20 @@ export class Ui {
     if (this.skipIntro.hidden === skip) this.skipIntro.hidden = !skip;
     const how = s === 'title' && this.board.hidden && !intro && !!CONFIG.GUIDED_FLIGHT && !!this.game.lesson;
     if (this.howToFly.hidden === how) this.howToFly.hidden = !how;
+    if (CONFIG.DAILY_ROOM) {
+      const tile = s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.game.challenge;
+      if (this.dailyTile.hidden === tile) this.dailyTile.hidden = !tile;
+      if (s !== 'title' && !this.commit.hidden) this.commit.hidden = true;
+      const banner = (s === 'title' || s === 'ready') && this.board.hidden && !!this.game.challenge && this.game.roundMode === 'challenge';
+      if (this.beatBanner.hidden === banner) {
+        this.beatBanner.hidden = !banner;
+        const c = this.game.challenge;
+        if (banner) {
+          this.beatBanner.textContent = CONFIG.BEAT.BANNER
+            .replace('{name}', c.name || CONFIG.BEAT.FRIEND).replace('{score}', fmt(c.score));
+        }
+      }
+    }
     this.home.sync();
   }
 
@@ -148,7 +169,253 @@ export class Ui {
 
   // True while the leaderboard covers the game, so stray keys don't restart it.
   blocking() {
-    return !this.board.hidden || !this.privacy.hidden;
+    return !this.board.hidden || !this.privacy.hidden || !this.commit.hidden;
+  }
+
+  // ---- The Daily Room (DAILY_ROOM) ----
+
+  initDaily() {
+    const D = CONFIG.DAILY;
+    $('.dc-start', this.commit).textContent = D.START;
+    $('.dc-later', this.commit).textContent = D.NOT_NOW;
+    $('.dc-rule', this.commit).textContent = D.COMMIT_RULE;
+    $('.dc-warn', this.commit).textContent = D.COMMIT_WARN;
+    $('.dc-text', this.commit).textContent = D.COMMIT_TEXT;
+    $('.dc-learner', this.commit).textContent = D.COMMIT_LEARNER;
+    $('.dc-start', this.commit).addEventListener('click', () => this.startOfficial());
+    $('.dc-later', this.commit).addEventListener('click', () => { this.commit.hidden = true; });
+    this.dailyTile.addEventListener('click', () => this.openDaily());
+    this.board.querySelector('[data-period="today"]').hidden = false;
+    daily.onChange(() => {
+      this.renderTile();
+      if (this.dailyCard && !this.over.hidden) this.renderDailyRank();
+    });
+    // The countdown on the tile, and today's room at midnight.
+    setInterval(() => {
+      if (daily.info && daily.msToNext() <= 0 && !daily.loading && !daily.flying()) daily.refresh();
+      if (!this.dailyTile.hidden) this.renderTile();
+    }, 1000);
+    this.renderTile();
+    daily.refresh();
+  }
+
+  // "Mon".."Sun" stamps for this week, filled in for each day flown.
+  stamps(ol) {
+    const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    ol.replaceChildren(...daily.week().map((d, i) => {
+      const li = el('li', `${d.flown ? 'flown' : ''}${d.today ? ' today' : ''}`.trim(), names[i]);
+      li.title = d.day;
+      return li;
+    }));
+  }
+
+  // The calendar tile on the title screen.
+  renderTile() {
+    const D = CONFIG.DAILY;
+    const status = daily.status();
+    const info = daily.info;
+    const tile = this.dailyTile;
+    const n = info ? info.room : '';
+    let line = '';
+    let sub = '';
+    const r = daily.today();
+    if (status === 'loading') line = 'Daily Room';
+    else if (status === 'offline') line = D.TILE_OFF;
+    else if (status === 'rules') line = D.TILE_UPDATE;
+    else if (status === 'open') line = D.TILE.replace('{n}', n);
+    else if (status === 'issued') line = D.TILE_READY.replace('{n}', n);
+    else if (status === 'busy') line = D.TILE_FLYING.replace('{n}', n);
+    else if (status === 'done' && r) {
+      line = D.TILE_DONE.replace('{n}', n).replace('{score}', this.lockedText(r));
+      sub = D.NEXT.replace('{t}', untilText(daily.msToNext()));
+    }
+    tile.classList.toggle('open', status === 'open' || status === 'issued');
+    if (info) {
+      const d = new Date(`${info.day}T00:00:00Z`);
+      $('.dt-mon', tile).textContent = d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' }).toUpperCase();
+      $('.dt-day', tile).textContent = String(d.getUTCDate());
+    } else {
+      $('.dt-mon', tile).textContent = 'DAILY';
+      $('.dt-day', tile).textContent = '·';
+    }
+    $('.dt-line', tile).textContent = line;
+    const subEl = $('.dt-sub', tile);
+    if (info) {
+      const ol = el('ol', 'stamps');
+      this.stamps(ol);
+      subEl.replaceChildren(ol, ...(sub ? [el('span', '', sub)] : []));
+    } else {
+      subEl.replaceChildren();
+    }
+    tile.setAttribute('aria-label', `${line}. ${sub}`);
+  }
+
+  // "23 Bites · #4 today", "23 Bites · posting…", "left mid-flight".
+  lockedText(r) {
+    const bites = `${fmt(r.score || 0)} ${r.score === 1 ? 'Bite' : 'Bites'}`;
+    if (r.state === 'abandoned') return 'left mid-flight';
+    if (r.state === 'started') return 'flying…';
+    if (r.state === 'ended') return `${bites} · ${r.error === 'retry' ? 'not posted yet' : 'posting…'}`;
+    if (r.state === 'failed') return `${bites} · not posted`;
+    if (r.assist) return `${bites} · Small small`;
+    if (r.rank) return `${bites} · #${fmt(r.rank)} today`;
+    return bites;
+  }
+
+  openDaily() {
+    const status = daily.status();
+    if (status === 'open' || status === 'issued') this.showCommit();
+    else if (status === 'done') {
+      this.period = 'today';
+      this.openBoard();
+    } else if (status === 'rules') location.reload();
+    else if (status === 'busy') this.toast(CONFIG.DAILY.TILE_FLYING.replace('{n}', daily.info.room), 2400);
+    else {
+      daily.refresh();
+      this.toast(CONFIG.DAILY.TILE_OFF, 2400);
+    }
+  }
+
+  showCommit() {
+    const D = CONFIG.DAILY;
+    $('.dc-title', this.commit).textContent = D.COMMIT_TITLE.replace('{n}', daily.info.room);
+    $('.dc-learner', this.commit).hidden = !this.game.learner.on;
+    $('.dc-error', this.commit).textContent = '';
+    $('.dc-start', this.commit).disabled = false;
+    this.stamps($('.stamps', this.commit));
+    this.commit.hidden = false;
+  }
+
+  // Start official flight: the server issues today's try, and the game waits
+  // on "tap to fly". The launch tap spends it.
+  async startOfficial() {
+    const btn = $('.dc-start', this.commit);
+    btn.disabled = true;
+    try {
+      const rec = await daily.claim(this.game.learner.on ? this.game.learner.level : 0);
+      this.commit.hidden = true;
+      if (rec.state === 'issued') this.game.readyOfficial({ ...rec, seed: daily.info.seed });
+      else this.toast('You don fly today’s room. Come back tomorrow!', 2600);
+    } catch (e) {
+      $('.dc-error', this.commit).textContent = e.message;
+      if (e.code === 'rules') daily.refresh();
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // The result card's rank line for the official flight, kept up to date as
+  // the result posts (or waits to).
+  renderDailyRank() {
+    const D = CONFIG.DAILY;
+    const c = this.dailyCard;
+    const rankEl = $('.daily-rank', this.card);
+    rankEl.className = 'daily-rank';
+    let text = '';
+    const r = daily.today();
+    if (c.official && c.debug) {
+      text = D.DEBUG_NOTE;
+      rankEl.classList.add('bad');
+    } else if (c.official && r) {
+      if (r.state === 'ended') {
+        text = r.error === 'retry' ? D.RETRYING : D.POSTING;
+        rankEl.classList.add('wait');
+      } else if (r.state === 'failed') {
+        text = `${D.NOT_POSTED} ${r.error || ''}`.trim();
+        rankEl.classList.add('bad');
+      } else if (r.state === 'submitted') {
+        if (r.assist) {
+          text = D.LEARNER_NOTE;
+          rankEl.classList.add('wait');
+        } else if (r.rank) {
+          text = `#${fmt(r.rank)} of ${fmt(r.total)} today`;
+        }
+      }
+    } else if (!c.official && r && r.state === 'submitted') {
+      text = `Your official flight: ${this.lockedText(r)}`;
+      rankEl.classList.add('wait');
+    }
+    rankEl.textContent = text;
+    rankEl.hidden = !text;
+    const shareBtn = $('.actions [data-act="dshare"]', this.card);
+    if (shareBtn) shareBtn.hidden = !(r && ['submitted', 'ended', 'failed'].includes(r.state));
+    this.fitCard();
+  }
+
+  // Share today's result: the spoiler-free text and the poster with ROOM #12.
+  async shareDaily() {
+    const r = daily.today();
+    if (!r) return;
+    const res = { room: r.room, score: r.score || 0, dodges: r.dodges || 0, nepa: r.nepa || 0, story: r.story || [], cause: r.cause };
+    const text = dailyShareText(res);
+    track('daily_share', res.score);
+    track('share_tap', res.score, 'daily');
+    const info = {
+      name: (online.player && online.player.name) || CONFIG.CARD_NO_NAME,
+      score: res.score,
+      newBest: false,
+      label: r.assist ? CONFIG.LEARNER.LABEL : '',
+      cap: !!this.game.mosquito.cap,
+      room: r.room,
+    };
+    let file = null;
+    try {
+      const blob = await makeCard(info);
+      file = new File([blob], `amos-kito-room-${r.room}.jpg`, { type: 'image/jpeg' });
+    } catch (e) {
+      file = null;
+    }
+    this.shareFile(file, text, res.score, 'daily');
+  }
+
+  // Beat my round: a link that replays this round's room.
+  shareBeat() {
+    const link = this.game.challengeLink();
+    if (!link) return;
+    const text = `${CONFIG.BEAT.SHARE.replace('{score}', fmt(this.score))}\n${link}`;
+    track('share_tap', this.score, 'beat');
+    if (navigator.share) {
+      navigator.share({ text }).then(() => track('share_done', this.score, 'beat'), (e) => {
+        if (!e || e.name !== 'AbortError') this.game.copyShare(text, '');
+      });
+    } else {
+      this.game.copyShare(text, '');
+    }
+  }
+
+  // A shared Daily link (amoskito.app/daily/12) was opened: show today's tile,
+  // and the commit screen if today's try is still open.
+  async fromDailyLink() {
+    await daily.refresh();
+    if (this.game.state !== 'title' || this.game.introOnTitle()) return;
+    this.dailyTile.classList.add('flash');
+    setTimeout(() => this.dailyTile.classList.remove('flash'), 2400);
+    const status = daily.status();
+    if (status === 'open' || status === 'issued') this.showCommit();
+  }
+
+  // Set the card's buttons for a Daily Room round, or back to normal.
+  setActions(dailyRound) {
+    const again = $('#btn-again');
+    const [share, board] = this.card.querySelectorAll('.actions .row .btn');
+    if (dailyRound) {
+      again.dataset.act = 'practise';
+      again.classList.add('practise');
+      again.replaceChildren(document.createTextNode(CONFIG.DAILY.PRACTISE), el('small', '', 'Unranked · same room'));
+      share.dataset.act = 'dshare';
+      share.textContent = CONFIG.DAILY.SHARE;
+      board.dataset.act = 'today';
+      board.textContent = CONFIG.DAILY.BOARD;
+    } else {
+      again.dataset.act = 'again';
+      again.classList.remove('practise');
+      again.textContent = 'Fly again';
+      share.dataset.act = 'share';
+      share.textContent = 'Share score';
+      share.hidden = false;
+      board.dataset.act = 'board';
+      board.textContent = 'Leaderboard';
+    }
   }
 
   // ---- Game over card ----
@@ -162,11 +429,16 @@ export class Ui {
   // tip (line is a crash tip), breakdown ("18 gaps + 3 NEPA + 2 dodge = 23
   // Bites"), offer (Small small's Yes/No), learnerMove ('down' | 'up' |
   // 'graduated') and level.
+  // DAILY_ROOM: daily ({ room, official, debug, story, cause, ... } for a
+  // Daily Room round), challengeResult ("You beat Zamai by 4!"), canChallenge.
   showGameOver({ score, best, newBest, line, headline, run, ranked = true, label = '', tip = false,
-    breakdown = '', offer = false, learnerMove = null, level = 0 }) {
+    breakdown = '', offer = false, learnerMove = null, level = 0,
+    daily: dailyRound = null, challengeResult = '', canChallenge = false }) {
     this.run = run;
     this.score = score;
     this.label = label;
+    this.dailyCard = dailyRound;
+    this.setActions(!!dailyRound); // first: the lines below find the buttons by their action
     const card = $('.cal', this.over);
     $('.headline', card).textContent = headline || 'You no see road?!';
     const lineEl = $('.line', card);
@@ -194,7 +466,7 @@ export class Ui {
     $('.unit', card).textContent = score === 1 ? 'Bite' : 'Bites';
     $('.newbest', card).hidden = !newBest;
     // One Share score only: the gold one in the New best! box, or else the small one.
-    $('.actions [data-act="share"]', card).hidden = newBest;
+    if (!dailyRound) $('.actions [data-act="share"]', card).hidden = newBest;
     card.classList.toggle('nb', newBest);
     $('.nb-num', card).textContent = fmt(score);
     $('.nb-unit', card).textContent = score === 1 ? 'Bite' : 'Bites';
@@ -202,6 +474,42 @@ export class Ui {
     bestEl.textContent = `Best: ${fmt(best)}`;
     bestEl.hidden = newBest; // the strip already says it
     $('#post-error').textContent = '';
+    $('#post-form label').textContent = 'Put your name on the leaderboard';
+
+    // DAILY_ROOM: the Daily Room's result, a challenge's verdict, Beat my round.
+    $('.daily-story', card).hidden = true;
+    $('.daily-rank', card).hidden = true;
+    const beatBtn = $('.beat-btn', card);
+    beatBtn.hidden = !canChallenge || !!dailyRound;
+    beatBtn.textContent = CONFIG.BEAT.BUTTON;
+    const normalBtn = $('.normal-btn', card);
+    normalBtn.textContent = CONFIG.DAILY.NORMAL;
+    normalBtn.hidden = !dailyRound && !challengeResult;
+    tag.classList.remove('daily', 'beat');
+    if (dailyRound) {
+      const D = CONFIG.DAILY;
+      tag.hidden = false;
+      tag.classList.toggle('daily', dailyRound.official);
+      tag.textContent = dailyRound.official ? 'Official flight' : 'Practice · not on the board';
+      $('.headline', card).textContent = (dailyRound.official ? D.COMMIT_TITLE : D.PRACTICE_LABEL).replace('{n}', dailyRound.room);
+      lineEl.textContent = recapLine(dailyRound.cause);
+      lineEl.classList.remove('tip');
+      const story = $('.daily-story', card);
+      story.textContent = storyLine(dailyRound.story, dailyRound.cause);
+      story.title = summaryLine(dailyRound);
+      story.hidden = false;
+      bestEl.hidden = true;
+      $('.offer', card).hidden = true;
+      note.hidden = true;
+      this.renderDailyRank();
+    } else if (challengeResult) {
+      tag.hidden = false;
+      tag.classList.add('beat');
+      tag.textContent = `${CONFIG.BEAT.LABEL} · not on the leaderboard`;
+      $('.headline', card).textContent = challengeResult;
+      lineEl.textContent = `${this.game.challenge.name || CONFIG.BEAT.FRIEND}: ${fmt(this.game.challenge.score)}`;
+      lineEl.classList.remove('tip');
+    }
 
     this.over.hidden = false;
     this.lockButtons();
@@ -210,7 +518,12 @@ export class Ui {
     fitText($('.headline', card), 33);
     this.fitCard();
 
-    if (!ranked) {
+    if (dailyRound && dailyRound.official && !dailyRound.debug && !online.player && !this.game.learner.on) {
+      // A guest's official flight is on today's board as "Guest mosquito"; a
+      // name now goes on it (and on every Daily try from this browser).
+      $('#post-form label').textContent = 'Put your name on today’s board';
+      this.showPostState('form');
+    } else if (!ranked) {
       this.showPostState('none'); // practice and Small small never post
     } else if (online.player) {
       if (newBest) this.submit(true);
@@ -259,6 +572,13 @@ export class Ui {
     if (!btn || btn.disabled) return;
     const act = btn.dataset.act;
     if (act === 'again') this.game.restart();
+    else if (act === 'practise') this.game.practiseDaily();
+    else if (act === 'dshare') this.shareDaily();
+    else if (act === 'today') {
+      this.period = 'today';
+      this.openBoard();
+    } else if (act === 'normal') this.game.normalGame();
+    else if (act === 'beat') this.shareBeat();
     else if (act === 'share') this.shareCard(btn.closest('.newbest') ? 'new_best' : 'game_over');
     else if (act === 'board') this.openBoard();
     else if (act === 'learn-yes') {
@@ -342,13 +662,17 @@ export class Ui {
     }
     btn.disabled = true;
     try {
-      const run = await this.run;
-      const d = await online.register(name, run, this.score);
+      // A Daily Room round has no run to post: the name goes on today's board.
+      const run = this.dailyCard ? null : await this.run;
+      const d = await online.register(name, run, this.dailyCard ? 0 : this.score);
       track('name_saved', null, 'game_over');
       this.shareImg = null;
       this.cardBlob().catch(() => {}); // the card now carries the name
       input.blur();
-      if (d.result) this.showPostState('posted', this.postedText(d.result));
+      if (this.dailyCard) {
+        this.showPostState('posted', `Saved, ${online.player.name}. You're on today's board.`);
+        daily.refresh();
+      } else if (d.result) this.showPostState('posted', this.postedText(d.result));
       else this.showPostState('error', `Name saved. Score not posted: ${d.scoreError || 'leaderboard offline'}`);
     } catch (e) {
       err.textContent = e.message;
@@ -383,7 +707,9 @@ export class Ui {
     fitText($('#board-title'), 44);
     $('#board-sub').textContent = period === 'week'
       ? 'Most wanted mosquitoes this week'
-      : 'Most wanted mosquitoes of all time';
+      : period === 'today'
+        ? `Daily Room${daily.info ? ` #${daily.info.room}` : ''}: one official flight each`
+        : 'Most wanted mosquitoes of all time';
     const podium = $('#board-podium');
     const list = $('#board-list');
     const meRow = $('#board-me');
@@ -425,10 +751,23 @@ export class Ui {
     if (d.entries.length < 5) $('#board-empty').hidden = false;
     $('#board-join').hidden = !!online.player;
     if (period === 'week') $('#board-reset').textContent = resetText(d.resetsAt);
+    if (period === 'today') {
+      $('#board-sub').textContent = `Daily Room #${d.room}: one official flight each`;
+      const now = daily.info ? daily.now() : Date.now(); // the server's clock
+      $('#board-reset').textContent = `Equal scores share a place. ${CONFIG.DAILY.NEXT.replace('{t}', untilText(d.resetsAt - now))}.`;
+      if (!d.entries.length) $('#board-empty').hidden = true;
+      if (!d.entries.length) list.replaceChildren(el('li', 'msg', 'Nobody don fly today’s room yet. Be the first!'));
+    }
   }
 
   // "47 bites behind Tunde"
   gapText(me) {
+    if (this.period === 'today') {
+      if (!me || !me.rank) return online.player || daily.today() ? 'No official flight on today’s board yet.' : '';
+      if (!me.above) return `#${fmt(me.rank)} today. Nobody fit catch you!`;
+      const g = me.above.score - me.score;
+      return `#${fmt(me.rank)} · ${fmt(g)} ${g === 1 ? 'bite' : 'bites'} behind ${me.above.name}`;
+    }
     if (!online.player) return '';
     if (!me || !me.rank) {
       return this.period === 'week' ? 'No score this week yet.' : 'No score yet.';
@@ -450,7 +789,7 @@ export class Ui {
     col.append(
       el('span', 'who', r.me ? `${r.name} (you)` : r.name),
       el('span', 'pts', fmt(r.score)),
-      el('span', 'block', String(place)),
+      el('span', 'block', String(r.rank || place)), // equal scores share a place on Today
     );
     return col;
   }

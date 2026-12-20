@@ -5,6 +5,8 @@ import { Game } from './game.js';
 import { loadAssets } from './sprites.js';
 import { audio } from './audio.js';
 import { Ui } from './ui.js';
+import { daily } from './daily.js';
+import { seedFromText } from './rng.js';
 
 // Recording mode (?record=1, for making promo clips with tools/record-clip.js).
 // Off for real players: nothing below changes unless the address asks for it.
@@ -35,6 +37,33 @@ try {
 const ui = RECORD ? null : new Ui(game);
 game.ui = ui;
 if (RECORD) import('./record.js').then((m) => m.install({ game, audio, canvas }));
+
+// ---- Links (DAILY_ROOM) ----
+// amoskito.app/daily/12 arrives as ?daily=12 (worker/index.js): it opens
+// today's tile (an old room's link opens today's room too).
+// ?r=<seed>.<score>.<course version>&n=<name> is a Beat my round link: the
+// next round replays that room, with the score to beat.
+if (CONFIG.DAILY_ROOM && ui) {
+  const q = new URLSearchParams(location.search);
+  if (q.has('daily')) {
+    ui.fromDailyLink();
+    history.replaceState(null, '', location.pathname);
+  }
+  const r = q.get('r');
+  if (r) {
+    const [s, sc, v] = r.split('.');
+    const seed = seedFromText(s);
+    const score = /^\d{1,6}$/.test(sc || '') ? Number(sc) : -1;
+    if (seed !== null && score >= 0) {
+      if (Number(v) === CONFIG.COURSE_VERSION) {
+        const name = (q.get('n') || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
+        game.setChallenge({ seed, score, name });
+      } else {
+        setTimeout(() => ui.toast(CONFIG.BEAT.OLD, 4000), 600);
+      }
+    }
+  }
+}
 
 // ---- Scaling: fit 360x640 into the window with bars, sharp on high-DPI ----
 let scale = 1;
@@ -128,7 +157,10 @@ if (!RECORD) {
     if (document.hidden) game.onHidden();
     audio.setHidden(document.hidden); // all sound stops while the tab is hidden
   });
-  window.addEventListener('pagehide', () => game.onHidden());
+  window.addEventListener('pagehide', () => {
+    daily.leaving(); // mid-flight in the Daily Room: the try is spent (DAILY_ROOM)
+    game.onHidden();
+  });
   window.addEventListener('blur', () => game.onHidden());
 }
 

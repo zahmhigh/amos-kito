@@ -35,7 +35,7 @@ export class Obstacles {
     const index = this.spawned + 1;
     const gap = this.course.gap(this.bites, index);
     const gapTop = this.course.gapTop(index, gap, this.lastCentre, this.speed);
-    let bottomKey = Math.random() < 0.5 ? 'bedpost' : 'coil';
+    let bottomKey = this.course.rand() < 0.5 ? 'bedpost' : 'coil';
     if (CONFIG.GAME_FEEL) {
       // Never more than MAX_SAME_IN_ROW of the same bottom obstacle in a row.
       if (bottomKey === this.lastKey && this.sameRun >= CONFIG.FEEL.MAX_SAME_IN_ROW) {

@@ -12,6 +12,8 @@ import { audio } from './audio.js';
 import { online } from './online.js';
 import { track, sessions } from './track.js';
 import { ASSETS, drawAsset, drawCapOn, drawThumb, boxesOverlap, hasImage } from './sprites.js';
+import { roomStreams, newSeed, seedToText } from './rng.js';
+import { daily } from './daily.js';
 
 const W = CONFIG.WIDTH;
 const H = CONFIG.HEIGHT;
@@ -176,7 +178,11 @@ export class Game {
     this.rounds = loadInt(CONFIG.ROUNDS_KEY);     // rounds played on this phone
     this.lesson = loadText(CONFIG.LESSON_KEY);    // '', 'done' or 'skipped'
     this.mosquito.cap = !!CONFIG.SMALL_SMALL && loadFlag(CONFIG.CAP_KEY);
-    this.forceMode = null;     // the next round's mode, when chosen ('guided' from How to fly, 'practice')
+    this.forceMode = null;     // the next round's mode, when chosen ('guided' from How to fly, 'practice',
+                               // and with DAILY_ROOM 'daily' after Start official flight, 'dailyPractice')
+    this.challenge = null;     // DAILY_ROOM: a Beat my round link being flown { seed, score, name }
+    this.dailyRoom = null;     // DAILY_ROOM: the Daily Room being flown or practised { day, room, seed }
+    this.daily = daily;
     this.openingCrashes = { gaps: -1, n: 0 }; // CRASH_TIPS: crashes in a row at one gap of the opening
     this.best = loadBest();
     // New players see the notice sheet on the title screen; anyone who has
@@ -197,10 +203,22 @@ export class Game {
 
   resetRound() {
     this.roundMode = this.nextMode();
-    this.course = makeCourse(this.roundMode, this.learner.level);
+    // DAILY_ROOM: a seeded room draws its obstacles and NEPA from its own
+    // streams (src/rng.js) and ramps up by gaps cleared, so it lays out the
+    // same for everyone. With the switch off nothing is seeded.
+    this.roundSeed = this.seedFor(this.roundMode);
+    const streams = this.roundSeed === null ? null : roomStreams(this.roundSeed);
+    const level = this.isDailyMode() ? (this.learner.on ? this.learner.level : 0) : this.learner.level;
+    this.course = makeCourse(this.roundMode, level, streams ? { rand: streams.course, byGaps: true } : {});
     this.mosquito.reset();
     this.obstacles.reset(this.course);
-    this.nepa.reset();
+    this.nepa.reset(streams ? streams.nepa : undefined);
+    this.official = false;     // flying today's one official Daily try
+    this.story = [];           // the shared result's emoji story: 🦟 per 5 Bites, 💡 NEPA, 👋 dodge
+    this.storyBites = 0;
+    this.dodges = 0;           // swats dodged (paid or not)
+    this.nepaCount = 0;        // NEPA events survived
+    this.challengeResult = '';
     this.noise.reset();
     this.guide.reset(this.roundMode);
     this.applyCourse();
@@ -237,8 +255,76 @@ export class Game {
     if (this.recording) return 'classic';
     if (this.forceMode) return this.forceMode;
     if (this.lessonPending()) return 'guided';
+    if (this.challenge) return 'challenge'; // a friend's room, from a Beat my round link
     if (this.learner.on) return 'learner';
     return 'classic';
+  }
+
+  // DAILY_ROOM: the round's seed, or null for an unseeded round. Every normal
+  // round gets a fresh seed, so it can be challenged afterwards.
+  seedFor(mode) {
+    if (!CONFIG.DAILY_ROOM) return null;
+    if ((mode === 'daily' || mode === 'dailyPractice') && this.dailyRoom) return this.dailyRoom.seed;
+    if (mode === 'challenge' && this.challenge) return this.challenge.seed;
+    if (mode === 'classic') return newSeed();
+    return null;
+  }
+
+  isDailyMode(mode = this.roundMode) {
+    return mode === 'daily' || mode === 'dailyPractice';
+  }
+
+  // Start official flight was pressed and the server issued the try: the
+  // next round is today's room, waiting on "tap to fly". The launch tap
+  // spends it (startPlaying).
+  readyOfficial(rec) {
+    if (this.state !== 'title' && this.state !== 'ready' && this.state !== 'gameover') return;
+    if (this.ui) this.ui.hideGameOver();
+    this.dailyRoom = { day: rec.day, room: rec.room, seed: rec.seed };
+    this.forceMode = 'daily';
+    this.resetRound();
+    this.state = 'ready';
+  }
+
+  // Practise this room: the same layout, unranked, as often as you like, but
+  // only once its official try is spent. Warming up never uses today's room.
+  practiseDaily() {
+    const r = daily.today();
+    if (!this.dailyRoom && r && r.state !== 'issued' && daily.info) {
+      this.dailyRoom = { day: r.day, room: r.room, seed: daily.info.seed };
+    }
+    if (!this.dailyRoom) return;
+    this.forceMode = 'dailyPractice';
+    if (this.state === 'gameover') {
+      this.restart(true);
+    } else {
+      this.resetRound();
+      this.state = 'ready';
+    }
+  }
+
+  // Back to the normal game from the Daily Room or a challenge.
+  normalGame() {
+    this.challenge = null;
+    this.dailyRoom = null;
+    this.forceMode = null;
+    if (this.state === 'gameover') this.restart(true);
+    else { this.resetRound(); }
+  }
+
+  // A Beat my round link was opened: { seed, score, name, version }.
+  setChallenge(c) {
+    if (!CONFIG.DAILY_ROOM || !c) return;
+    this.challenge = c;
+    if (this.state === 'title') this.resetRound();
+  }
+
+  // Beat my round: the link that replays this round's room.
+  challengeLink() {
+    if (this.roundSeed === null || (this.roundMode !== 'classic' && this.roundMode !== 'challenge')) return '';
+    const name = (online.player && online.player.name) || '';
+    const q = `r=${seedToText(this.roundSeed)}.${this.score}.${CONFIG.COURSE_VERSION}`;
+    return `${CONFIG.SHARE_URL}?${q}${name ? `&n=${encodeURIComponent(name)}` : ''}`;
   }
 
   // A new player who hasn't finished or skipped the guided first flight.
@@ -293,6 +379,18 @@ export class Game {
     this.state = 'playing';
     this.forceMode = null;
     if (this.debug) this.debugRound = true;
+    if (this.roundMode === 'daily') {
+      // The launch tap: today's try is spent. If another tab launched it
+      // first, this flight carries on as practice.
+      this.official = true;
+      daily.launch().then((ok) => {
+        if (!ok && this.official && this.roundMode === 'daily') {
+          this.official = false;
+          this.roundMode = 'dailyPractice';
+          this.popup(CONFIG.DAILY.OTHER_TAB, '#ffe08a');
+        }
+      });
+    }
     if (this.ui && this.ranked()) this.run = online.startRun({ mode: this.roundMode, rules: CONFIG.rulesVersion() });
     track('round_start', undefined, undefined, { mode: this.mode(), first: sessions.first });
     this.flap();
@@ -303,9 +401,11 @@ export class Game {
   }
 
   // Back to "tap to fly" for a new round, from the game over screen.
-  restart() {
+  // `now`: a button on the card (Practise this room, Back to the normal game)
+  // that already waited out the lock.
+  restart(now = false) {
     if (this.state !== 'gameover') return;
-    if (performance.now() - this.gameOverAt < this.restartLockMs()) return;
+    if (!now && performance.now() - this.gameOverAt < this.restartLockMs()) return;
     audio.stopVoices(); // don't let a voice line run into the new round
     if (this.ui) this.ui.hideGameOver();
     this.resetRound();
@@ -462,7 +562,9 @@ export class Game {
 
       case 'playing': {
         const before = this.score;
-        const bonus = this.nepa.update(dt, this.score); // +3 when the light cuts
+        // +3 when the light cuts. A seeded room's first light waits for gaps
+        // cleared, not Bites, so a dodge bonus can't move it.
+        const bonus = this.nepa.update(dt, this.roundSeed !== null ? this.obstacles.passedCount : this.score);
         m.update(dt, this.nepa.gust()); // gusts move position, not flap speed
         this.obstacles.setBites(this.score); // difficulty ramp
         const passed = this.obstacles.update(dt, m.hitbox.x);
@@ -477,7 +579,13 @@ export class Game {
           this.startDeath(hit);
           break;
         }
-        if (ev.ended && !ev.debug) this.payDodge();
+        if (bonus) { this.nepaCount += 1; this.story.push('💡'); }
+        if (ev.ended && !ev.debug) {
+          this.dodges += 1;
+          this.story.push('👋');
+          this.payDodge();
+        }
+        this.noteStory();
         this.noteMilestones(before);
         break;
       }
@@ -601,6 +709,15 @@ export class Game {
     this.popup(`+${CONFIG.DODGE_REWARD_BITES} · ${CONFIG.DODGE_TEXT}`, '#ffd23f', first ? CONFIG.DODGE_VOICE_TEXT : '');
     if (first) audio.play('eNoCatchAm');
     track('dodge_reward', this.dodgesPaid);
+  }
+
+  // One 🦟 in the shared result's story for every 5 Bites.
+  noteStory() {
+    const each = CONFIG.DAILY.BITES_PER_MOSQUITO;
+    while (this.storyBites + each <= this.score) {
+      this.storyBites += each;
+      this.story.push('🦟');
+    }
   }
 
   // GAME_FEEL: a chime and a pulse on the score every 10 Bites, bigger at 50
@@ -760,10 +877,35 @@ export class Game {
     if (this.noise.on) track('meter_peak', this.noise.peak);
     if (this.crashCause === 'swat') track('swat_death', this.score);
     if (this.newBest) track('new_best', this.score);
-    this.noteTips();
-    this.noteLearner();
+    const dailyMode = this.isDailyMode();
+    if (!dailyMode) {
+      this.noteTips();
+      this.noteLearner();
+    } else {
+      this.tip = '';
+      this.offer = false;
+      this.learnerMove = null;
+    }
+    const cause = this.crashSmoke ? 'smoke' : this.crashCause;
+    const result = {
+      room: this.dailyRoom ? this.dailyRoom.room : 0,
+      score: this.score,
+      gaps: this.obstacles.passedCount,
+      dodges: this.dodges,
+      nepa: this.nepaCount,
+      cause,
+      story: this.story.slice(),
+    };
+    if (this.official) {
+      if (this.debugRound) daily.spoil(); // debug keys: the try is spent, the result doesn't count
+      else daily.finish(result);
+    }
+    if (this.roundMode === 'challenge' && this.challenge) this.challengeResult = this.challengeText();
     if (this.ui) {
       this.ui.showGameOver({
+        daily: dailyMode ? { ...result, official: this.official, debug: this.debugRound } : null,
+        challengeResult: this.challengeResult,
+        canChallenge: !!this.challengeLink() && !this.debugRound,
         score: this.score,
         best: this.best,
         newBest: this.newBest,
@@ -859,6 +1001,15 @@ export class Game {
     this.learner.decline(sessions.count);
   }
 
+  // "You beat Zamai by 4!", after a Beat my round flight.
+  challengeText() {
+    const B = CONFIG.BEAT;
+    const c = this.challenge;
+    const d = this.score - c.score;
+    const t = d > 0 ? B.WON : d < 0 ? B.LOST : B.TIE;
+    return t.replace('{name}', c.name || B.FRIEND).replace('{d}', String(Math.abs(d)));
+  }
+
   // "18 gaps + 3 NEPA + 2 dodge = 23 Bites" (DODGE_REWARD), when there are bonuses.
   breakdown() {
     if (!CONFIG.DODGE_REWARD || (!this.nepaBites && !this.dodgeBites)) return '';
@@ -867,14 +1018,18 @@ export class Game {
 
   // The tag shown on unranked modes ('' for the normal game).
   modeLabel() {
+    const room = this.dailyRoom ? this.dailyRoom.room : '';
+    if (this.roundMode === 'daily') return CONFIG.DAILY.LABEL.replace('{n}', room);
+    if (this.roundMode === 'dailyPractice') return CONFIG.DAILY.PRACTICE_LABEL.replace('{n}', room);
+    if (this.roundMode === 'challenge') return CONFIG.BEAT.LABEL;
     if (this.roundMode === 'guided' || this.roundMode === 'practice') return CONFIG.GUIDED.LABEL;
     if (this.roundMode === 'learner') return CONFIG.LEARNER.LABEL;
     return '';
   }
 
-  // The round's mode, for the usage counters.
+  // The round's mode, for the usage counters (Daily practice counts as practice).
   mode() {
-    return this.roundMode;
+    return this.roundMode === 'dailyPractice' ? 'practice' : this.roundMode;
   }
 
   headline() {
@@ -1081,7 +1236,10 @@ export class Game {
     ctx.save();
     ctx.font = '800 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
     const w = ctx.measureText(label).width + 18;
-    ctx.fillStyle = this.roundMode === 'learner' ? 'rgba(46,160,90,0.85)' : 'rgba(40,110,190,0.85)';
+    ctx.fillStyle = this.roundMode === 'learner' ? 'rgba(46,160,90,0.85)'
+      : this.roundMode === 'daily' ? 'rgba(196,52,40,0.9)'
+      : this.roundMode === 'challenge' ? 'rgba(150,80,190,0.88)'
+      : 'rgba(40,110,190,0.85)';
     ctx.beginPath();
     ctx.roundRect ? ctx.roundRect(10, 12, w, 24, 12) : ctx.rect(10, 12, w, 24);
     ctx.fill();
