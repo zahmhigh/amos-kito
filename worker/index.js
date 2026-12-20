@@ -36,7 +36,9 @@ const RATE_LIMITS = {
   eventsPerDeviceDay: [500, 86400],
 };
 
-// Usage counters the game may send, and the labels each may carry (null: none).
+// Usage counters the game may send, and the labels each may carry (null: none;
+// ANY_ID: any short id of lower-case letters, digits and _, up to 24 characters).
+const ANY_ID = 'any_id';
 const EVENTS = {
   visit: null,
   round_start: null,
@@ -53,8 +55,28 @@ const EVENTS = {
   swat_dodged: null,    // the clap closed without Amos in it
   swat_death: null,     // n: the score
   meter_peak: null,     // n: the round's highest noise meter level (0-100), sent with round_end
+  // Phase 2 (docs/PHASE2_PLAN.md). Allowed now; each is sent once its feature is on.
+  tutorial_step: ['done', 'skipped'],       // n: step 1-3 of the guided first flight
+  learner_on: ['auto', 'chosen'],           // n: rounds played so far
+  learner_graduated: ['auto', 'chosen'],    // n: rounds played so far
+  dodge_reward: null,                       // n: Bites given for dodging a swat
+  daily_start: null,                        // n: score (Daily Room, Phase 2.2)
+  daily_end: ['submitted', 'abandoned'],    // n: score
+  daily_share: null,                        // n: score
+  mission_done: ANY_ID,                     // n: Bites awarded; label: the mission id
+  cosmetic_unlocked: ANY_ID,                // n: total Bites; label: the cosmetic id
+  cosmetic_worn: ANY_ID,                    // n: total Bites; label: the cosmetic id
+  mood: ['relaxing', 'funny', 'exciting', 'frustrating', 'skip'],
 };
 const EVENTS_PER_REQUEST = 25;
+
+// Extra fields some counters carry, each checked against its own list.
+const EVENT_FIELDS = {
+  round_start: ['mode', 'first'],
+  round_end: ['mode', 'first', 'gaps', 'cause'],
+};
+const MODES = ['classic', 'guided', 'learner', 'daily', 'practice', 'chill'];
+const CAUSES = ['floor', 'clothes', 'bedpost', 'coil', 'smoke', 'swat'];
 
 const MAX_SCORE = 100000;
 const RUN_TTL_MS = 6 * 3600 * 1000;  // unscored rounds older than this are cleaned up
@@ -417,7 +439,7 @@ async function leaderboard(request, env, url) {
 
 // ---- Usage counters ----
 //
-// Batches of { name, n?, detail? } from one device. Stored with the Lagos day
+// Batches of { name, n?, detail?, gaps?, mode?, cause?, first? } from one device. Stored with the Lagos day
 // and the device's random ID only: no IP address, no name. Anything unknown is
 // dropped quietly; a device over its limit is turned away.
 
@@ -437,8 +459,20 @@ async function postEvents(request, env) {
     if (!e || typeof e.name !== 'string' || !Object.hasOwn(EVENTS, e.name)) continue;
     const labels = EVENTS[e.name];
     const n = Number.isInteger(e.n) && e.n >= 0 && e.n <= MAX_SCORE ? e.n : null;
-    const detail = labels && labels.includes(e.detail) ? e.detail : null;
-    events.push({ name: e.name, n, detail });
+    const detail = labels === ANY_ID
+      ? (typeof e.detail === 'string' && /^[a-z0-9_]{1,24}$/.test(e.detail) ? e.detail : null)
+      : labels && labels.includes(e.detail) ? e.detail : null;
+    const fields = EVENT_FIELDS[e.name] || [];
+    const has = (f) => fields.includes(f);
+    events.push({
+      name: e.name,
+      n,
+      detail,
+      gaps: has('gaps') && Number.isInteger(e.gaps) && e.gaps >= 0 && e.gaps <= MAX_SCORE ? e.gaps : null,
+      mode: has('mode') && MODES.includes(e.mode) ? e.mode : null,
+      cause: has('cause') && CAUSES.includes(e.cause) ? e.cause : null,
+      first: has('first') && (e.first === 0 || e.first === 1) ? e.first : null,
+    });
   }
   if (!events.length) return new Response(null, { status: 204 });
   if (!(await allow(env, `ev:${device}`, RATE_LIMITS.eventsPerDevice))
@@ -446,10 +480,14 @@ async function postEvents(request, env) {
     throw new HttpError(429, 'rate', 'Too many events');
   }
   const day = lagosDay(Date.now());
-  const insert = env.DB.prepare('INSERT INTO events (day, device_id, name, n, detail) VALUES (?, ?, ?, ?, ?)');
+  // The extra columns come from migrations/0004_event_details.sql: apply it first.
+  const insert = env.DB.prepare(
+    `INSERT INTO events (day, device_id, name, n, detail, gaps, mode, cause, first_session)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
   await env.DB.batch([
     env.DB.prepare('INSERT OR IGNORE INTO devices (id, first_day) VALUES (?, ?)').bind(device, day),
-    ...events.map((e) => insert.bind(day, device, e.name, e.n, e.detail)),
+    ...events.map((e) => insert.bind(day, device, e.name, e.n, e.detail, e.gaps, e.mode, e.cause, e.first)),
   ]);
   return new Response(null, { status: 204 });
 }

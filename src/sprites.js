@@ -93,7 +93,7 @@ export const ASSETS = {
     obstacle: true,
     thumb: { x: 0, y: 330, w: 140, h: 297 }, // tutorial crop: coil and its smoke
     hitboxes: [
-      { x: 26, w: 26, top: 0, bottom: 40 }, // smoke column, ~26 px, full height
+      { x: 26, w: 26, top: 0, bottom: 40, smoke: true }, // smoke column, ~26 px, full height
       { x: 2, w: 66, bottom: 16, h: 25 },   // coil
       { x: 17, w: 38, bottom: 0, h: 16 },   // stand
     ],
@@ -321,8 +321,14 @@ export function resolvePart(p, rect) {
   return { x: rect.x + p.x, y: top, w: p.w, h: Math.max(0, height) };
 }
 
+// Parts marked smoke: true (the coil's smoke) keep that mark, so a crash into
+// the smoke can be told apart from one into the coil.
 export function hitboxesFor(key, rect) {
-  return (ASSETS[key].hitboxes || []).map((p) => resolvePart(p, rect));
+  return (ASSETS[key].hitboxes || []).map((p) => {
+    const b = resolvePart(p, rect);
+    if (p.smoke) b.smoke = true;
+    return b;
+  });
 }
 
 export function boxesOverlap(a, b) {

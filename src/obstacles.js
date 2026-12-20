@@ -29,6 +29,7 @@ export class Obstacles {
 
   reset() {
     this.pairs = [];
+    this.passedCount = 0; // pairs cleared this round (the score without bonuses)
     this.nextX = CONFIG.FIRST_PAIR_X;
     this.setBites(0);
   }
@@ -74,6 +75,7 @@ export class Obstacles {
       if (!p.passed && p.x + CONFIG.OBSTACLE_WIDTH < mosquitoLeft) {
         p.passed = true;
         scored++;
+        this.passedCount++;
       }
     }
     this.pairs = this.pairs.filter((p) => p.x + CONFIG.OBSTACLE_WIDTH > -10);

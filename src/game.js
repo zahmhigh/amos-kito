@@ -7,7 +7,7 @@ import { Nepa } from './nepa.js';
 import { Noise } from './noise.js';
 import { audio } from './audio.js';
 import { online } from './online.js';
-import { track } from './track.js';
+import { track, sessions } from './track.js';
 import { ASSETS, drawAsset, drawThumb, boxesOverlap, hasImage } from './sprites.js';
 
 const W = CONFIG.WIDTH;
@@ -124,7 +124,7 @@ export class Game {
   startPlaying() {
     this.state = 'playing';
     if (this.ui) this.run = online.startRun();
-    track('round_start');
+    track('round_start', undefined, undefined, { mode: this.mode(), first: sessions.first });
     this.flap();
   }
 
@@ -373,14 +373,19 @@ export class Game {
     this.lastLine = this.gameOverLine;
   }
 
-  // What Amos hit this step: 'floor', 'clothes', 'bedpost', 'coil', 'swat' or null.
+  // What Amos hit this step: 'floor', 'clothes', 'bedpost', 'coil', 'swat' or
+  // null. A hit on the coil's smoke is 'coil', with this.hitSmoke set.
   checkHit() {
     const m = this.mosquito;
+    this.hitSmoke = false;
     if (m.touchingFloor()) return 'floor';
     const hb = m.hitbox;
     if (this.noise.clapping() && boxesOverlap(hb, this.noise.band())) return 'swat';
     for (const b of this.obstacles.hitboxes()) {
-      if (boxesOverlap(hb, b)) return b.key;
+      if (boxesOverlap(hb, b)) {
+        this.hitSmoke = !!b.smoke;
+        return b.key;
+      }
     }
     return null;
   }
@@ -388,6 +393,7 @@ export class Game {
   startDeath(cause = 'floor') {
     // Remember what he hit, and whether NEPA's light was on, for the game-over line.
     this.crashCause = cause;
+    this.crashSmoke = cause === 'coil' && !!this.hitSmoke; // counted apart in round_end
     this.crashLit = this.nepa.isLit();
     this.state = 'dying';
     this.deathT = 0;
@@ -443,7 +449,12 @@ export class Game {
       this.newBest = true;
       saveBest(this.best);
     }
-    track('round_end', this.score);
+    track('round_end', this.score, undefined, {
+      mode: this.mode(),
+      first: sessions.first,
+      gaps: this.obstacles.passedCount,
+      cause: this.crashSmoke ? 'smoke' : this.crashCause,
+    });
     if (this.noise.on) track('meter_peak', this.noise.peak);
     if (this.crashCause === 'swat') track('swat_death', this.score);
     if (this.newBest) track('new_best', this.score);
@@ -457,6 +468,11 @@ export class Game {
         run: this.run || Promise.resolve(null),
       });
     }
+  }
+
+  // The round's mode, for the usage counters. Only 'classic' exists so far.
+  mode() {
+    return 'classic';
   }
 
   headline() {

@@ -354,8 +354,8 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | Event | Number | Label |
 | --- | --- | --- |
 | `visit` | | once per session |
-| `round_start` | | |
-| `round_end` | the score | |
+| `round_start` | | also carries the mode and the first-session flag (below) |
+| `round_end` | the score | also carries the mode, gaps cleared, what killed Amos and the first-session flag (below) |
 | `meter_peak` | the round's highest noise meter level (0–100) | sent with every `round_end` while `NOISE_ENABLED` is on |
 | `swat_warning` | | the sleeper starts a swat |
 | `swat_dodged` | | the clap closed without Amos in the band |
@@ -369,7 +369,32 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | `home_prompt_dismissed` | | `native` or `ios` (Not now), `native_dialog` (said no in the browser's dialog) |
 | `app_installed` | | |
 
-The tables are `events` (Lagos day, device ID, event, number, label) and `devices` (each device's first Lagos day), from [`migrations/0003_events.sql`](migrations/0003_events.sql). Days are stored as day numbers; `date(day * 86400, 'unixepoch')` turns one into a date.
+`round_start` and `round_end` carry extra fields, each in its own column:
+
+| Field | Column | Values | On |
+| --- | --- | --- | --- |
+| mode | `mode` | `classic` (the normal game), `guided` (guided first flight), `learner` (Small small), `practice` (the guided opening replayed after crashes), and later `daily` and `chill` | both |
+| first session | `first_session` | `1` in the device's first session, else `0` | both |
+| gaps cleared | `gaps` | obstacle pairs passed: the score without NEPA or dodge bonuses | `round_end` |
+| what killed Amos | `cause` | `floor`, `clothes`, `bedpost`, `coil`, `smoke` (the coil's smoke), `swat` | `round_end` |
+
+**Phase 2 counters.** These are allowed by the Worker and listed in [`src/track.js`](src/track.js) now; each is only sent once its feature exists and is switched on.
+
+| Event | Number | Label |
+| --- | --- | --- |
+| `tutorial_step` | step 1–3 of the guided first flight | `done` or `skipped` |
+| `learner_on` | rounds played so far | `auto` (said yes to the offer) or `chosen` |
+| `learner_graduated` | rounds played so far | `auto` or `chosen` |
+| `dodge_reward` | Bites given for a dodged swat | |
+| `daily_start` / `daily_end` | the score | `daily_end`: `submitted` or `abandoned` |
+| `daily_share` | the score | |
+| `mission_done` | Bites awarded | the mission id |
+| `cosmetic_unlocked` / `cosmetic_worn` | total Bites | the cosmetic id |
+| `mood` | | `relaxing`, `funny`, `exciting`, `frustrating` or `skip` |
+
+Ids (missions, cosmetics) may be any short label of lower-case letters, digits and `_`. The game drops any event not in its list (`EVENTS` in `src/track.js`) with a console warning; keep that list and `EVENTS` in the worker in step.
+
+The tables are `events` (Lagos day, device ID, event, number, label, and the four fields above) and `devices` (each device's first Lagos day), from [`migrations/0003_events.sql`](migrations/0003_events.sql) and [`migrations/0004_event_details.sql`](migrations/0004_event_details.sql). Days are stored as day numbers; `date(day * 86400, 'unixepoch')` turns one into a date. Rows from before 0004 have no mode, gaps, cause or first-session value, so the Phase 2 queries below only count from the day it went live. **Apply 0004 to the live database before deploying the Worker that writes these columns**; until then every batch of counters would fail to save.
 
 There's no stats page. Paste these instead (`--remote` reads the live database; `--local` reads the copy `wrangler dev` uses). Each lists the last 30 days, newest first.
 
@@ -420,6 +445,66 @@ npx wrangler d1 execute amos-kito --remote --command "SELECT date(day * 86400, '
 ```powershell
 npx wrangler d1 execute amos-kito --remote --command "SELECT name, detail, COUNT(*) AS times, COUNT(DISTINCT device_id) AS devices FROM events WHERE name IN ('home_prompt_shown', 'home_prompt_accepted', 'home_prompt_dismissed', 'app_installed') GROUP BY name, detail ORDER BY name, detail"
 ```
+
+### Phase 2 metrics
+
+One query for each metric in "How we measure success" in the Phase 2 plan, plus deaths by crash cause. They need [`migrations/0004_event_details.sql`](migrations/0004_event_details.sql), and count from the day it went live. With few players these rates jump around: read them next to the raw counts, and compare new players with new players. A "normal round" is `mode = 'classic'`; guided, Small small and practice rounds never count as clearing real gaps. A cohort's percentage stays empty until enough days have passed to judge it.
+
+**First-session activation**: of new devices that started any flight in their first session, how many cleared 3 gaps in one normal round in that session. By the day each device was first seen:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "WITH s AS (SELECT d.first_day, EXISTS (SELECT 1 FROM events e WHERE e.device_id = d.id AND e.name = 'round_end' AND e.first_session = 1 AND e.mode = 'classic' AND e.gaps >= 3) AS act FROM devices d WHERE EXISTS (SELECT 1 FROM events e WHERE e.device_id = d.id AND e.name = 'round_start' AND e.first_session = 1)) SELECT date(first_day * 86400, 'unixepoch') AS first_seen, COUNT(*) AS started_a_flight, SUM(act) AS cleared_3, ROUND(100.0 * SUM(act) / COUNT(*), 1) AS activation_pct FROM s GROUP BY first_day ORDER BY first_day DESC LIMIT 30"
+```
+
+**Beginner recovery**: new devices whose first round scored under 3, and how many cleared 3 gaps in a normal round by their 3rd session and within 7 days (devices that never came back count as not recovered). By the day of that first round:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "WITH t AS (SELECT CAST((strftime('%s', 'now') + 3600) / 86400 AS INTEGER) AS today), f AS (SELECT device_id, MIN(id) AS fid FROM events WHERE name = 'round_end' GROUP BY device_id), b AS (SELECT e.device_id, e.day AS fday FROM f JOIN events e ON e.id = f.fid JOIN devices d ON d.id = e.device_id AND d.first_day = e.day WHERE e.n < 3 AND e.mode IS NOT NULL), r AS (SELECT b.fday, EXISTS (SELECT 1 FROM events x WHERE x.device_id = b.device_id AND x.name = 'round_end' AND x.mode = 'classic' AND x.gaps >= 3 AND x.day <= b.fday + 7 AND (SELECT COUNT(*) FROM events v WHERE v.device_id = b.device_id AND v.name = 'visit' AND v.id <= x.id) <= 3) AS ok FROM b) SELECT date(fday * 86400, 'unixepoch') AS first_round, COUNT(*) AS beginners, SUM(ok) AS recovered, CASE WHEN fday + 7 <= (SELECT today FROM t) THEN ROUND(100.0 * SUM(ok) / COUNT(*), 1) END AS recovered_pct FROM r GROUP BY fday ORDER BY fday DESC LIMIT 30"
+```
+
+**Second round**: of devices that started a round in their first session, how many started a second one in that session:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "WITH s AS (SELECT d.first_day, (SELECT COUNT(*) FROM events e WHERE e.device_id = d.id AND e.name = 'round_start' AND e.first_session = 1) AS rounds FROM devices d) SELECT date(first_day * 86400, 'unixepoch') AS first_seen, SUM(rounds >= 1) AS played, SUM(rounds >= 2) AS second_round, ROUND(100.0 * SUM(rounds >= 2) / NULLIF(SUM(rounds >= 1), 0), 1) AS second_round_pct FROM s GROUP BY first_day ORDER BY first_day DESC LIMIT 30"
+```
+
+**Day-1 and day-7 return, by rounds**: like the return query above, but a return counts only when a round starts, not just a visit. By the day each device first started a round:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "WITH t AS (SELECT CAST((strftime('%s', 'now') + 3600) / 86400 AS INTEGER) AS today), p AS (SELECT device_id, MIN(day) AS fday FROM events WHERE name = 'round_start' GROUP BY device_id), c AS (SELECT fday, EXISTS (SELECT 1 FROM events e WHERE e.device_id = p.device_id AND e.name = 'round_start' AND e.day = p.fday + 1) AS d1, EXISTS (SELECT 1 FROM events e WHERE e.device_id = p.device_id AND e.name = 'round_start' AND e.day = p.fday + 7) AS d7 FROM p) SELECT date(fday * 86400, 'unixepoch') AS first_round, COUNT(*) AS players, SUM(d1) AS back_day_1, CASE WHEN fday + 1 <= (SELECT today FROM t) THEN ROUND(100.0 * SUM(d1) / COUNT(*), 1) END AS day_1_pct, SUM(d7) AS back_day_7, CASE WHEN fday + 7 <= (SELECT today FROM t) THEN ROUND(100.0 * SUM(d7) / COUNT(*), 1) END AS day_7_pct FROM c GROUP BY fday ORDER BY fday DESC LIMIT 30"
+```
+
+**Weekly habit**: of last week's players (a round started), how many played on 3 or more days this week. Weeks start on Monday, Lagos time, like the weekly board; the newest week is still going:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "WITH t AS (SELECT CAST((strftime('%s', 'now') + 3600) / 86400 AS INTEGER) AS today), p AS (SELECT DISTINCT device_id, day, day - ((day + 3) % 7) AS wk FROM events WHERE name = 'round_start'), w AS (SELECT device_id, wk, COUNT(*) AS days FROM p GROUP BY device_id, wk) SELECT date((a.wk + 7) * 86400, 'unixepoch') AS week_of, COUNT(*) AS last_week_players, SUM(COALESCE(b.days, 0) >= 3) AS played_3_days, ROUND(100.0 * SUM(COALESCE(b.days, 0) >= 3) / COUNT(*), 1) AS habit_pct FROM w a LEFT JOIN w b ON b.device_id = a.device_id AND b.wk = a.wk + 7 WHERE a.wk + 7 <= (SELECT today - ((today + 3) % 7) FROM t) GROUP BY a.wk ORDER BY a.wk DESC LIMIT 12"
+```
+
+**Daily repeat** (empty until the Daily Room exists): of first-time Daily Room players, how many played it again within 6 days:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "WITH t AS (SELECT CAST((strftime('%s', 'now') + 3600) / 86400 AS INTEGER) AS today), f AS (SELECT device_id, MIN(day) AS fday FROM events WHERE name = 'daily_start' GROUP BY device_id), c AS (SELECT fday, EXISTS (SELECT 1 FROM events e WHERE e.device_id = f.device_id AND e.name = 'daily_start' AND e.day > f.fday AND e.day <= f.fday + 6) AS again FROM f) SELECT date(fday * 86400, 'unixepoch') AS first_daily, COUNT(*) AS players, SUM(again) AS again_in_6_days, CASE WHEN fday + 6 <= (SELECT today FROM t) THEN ROUND(100.0 * SUM(again) / COUNT(*), 1) END AS repeat_pct FROM c GROUP BY fday ORDER BY fday DESC LIMIT 30"
+```
+
+**Past 20**: of normal rounds that reached 20 Bites, how many went on to 25. The counters keep the final score, not when 20 was reached, so this counts 5 more Bites, a close stand-in for 5 more gaps (a NEPA bonus in those last Bites makes it slightly generous). The daily percentage is what to watch when the tricky obstacles launch:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT date(day * 86400, 'unixepoch') AS date, SUM(n >= 20) AS reached_20, SUM(n >= 25) AS reached_25, ROUND(100.0 * SUM(n >= 25) / NULLIF(SUM(n >= 20), 0), 1) AS past_20_pct, COUNT(DISTINCT CASE WHEN n >= 20 THEN device_id END) AS players_at_20 FROM events WHERE name = 'round_end' AND mode = 'classic' GROUP BY day ORDER BY day DESC LIMIT 30"
+```
+
+**Mood** (empty until the mood question exists): answers to "How was that round?", by week:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT date((day - ((day + 3) % 7)) * 86400, 'unixepoch') AS week_of, COUNT(*) AS asked, SUM(detail = 'relaxing') AS relaxing, SUM(detail = 'funny') AS funny, SUM(detail = 'exciting') AS exciting, SUM(detail = 'frustrating') AS frustrating, SUM(detail = 'skip') AS skipped FROM events WHERE name = 'mood' GROUP BY 1 ORDER BY 1 DESC LIMIT 12"
+```
+
+**Deaths by crash cause**: what ends rounds, by mode, for first-session players and everyone else, with the average gaps cleared before it (the last 7 days):
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "WITH t AS (SELECT CAST((strftime('%s', 'now') + 3600) / 86400 AS INTEGER) AS today) SELECT mode, CASE first_session WHEN 1 THEN 'first session' ELSE 'later' END AS players, cause, COUNT(*) AS deaths, ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY mode, first_session), 1) AS pct, ROUND(AVG(gaps), 1) AS avg_gaps FROM events WHERE name = 'round_end' AND cause IS NOT NULL AND day > (SELECT today FROM t) - 7 GROUP BY mode, first_session, cause ORDER BY mode, first_session DESC, deaths DESC"
+```
+
+To see only the deaths that kept new players from clearing 3 gaps, add `AND gaps < 3` after `cause IS NOT NULL`.
 
 ## Size
 

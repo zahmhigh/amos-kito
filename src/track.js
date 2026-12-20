@@ -86,11 +86,30 @@ function touch() {
   if (fresh) push('visit');
 }
 
-function push(name, n, detail) {
+// The counters the Worker accepts (EVENTS in worker/index.js; keep the two in
+// step). Anything else is dropped here, with a warning, before it's sent.
+export const EVENTS = [
+  'visit', 'round_start', 'round_end', 'new_best', 'share_tap', 'share_done', 'name_saved',
+  'home_prompt_shown', 'home_prompt_accepted', 'home_prompt_dismissed', 'app_installed',
+  'swat_warning', 'swat_dodged', 'swat_death', 'meter_peak',
+  // Phase 2. Wired up; each is sent once its feature exists and is switched on.
+  'tutorial_step', 'learner_on', 'learner_graduated', 'dodge_reward',
+  'daily_start', 'daily_end', 'daily_share', 'mission_done',
+  'cosmetic_unlocked', 'cosmetic_worn', 'mood',
+];
+
+// Extra fields a counter may carry (round_start and round_end only, for now):
+// mode, first (1 in the device's first session, else 0), gaps, cause.
+const EXTRA = ['mode', 'first', 'gaps', 'cause'];
+
+function push(name, n, detail, extra) {
   if (!SEND) return;
   const e = { name };
   if (Number.isFinite(n)) e.n = Math.round(n);
   if (detail) e.detail = detail;
+  if (extra) {
+    for (const k of EXTRA) if (extra[k] !== undefined && extra[k] !== null) e[k] = extra[k];
+  }
   queue.push(e);
   if (queue.length >= BATCH) flush();
   else if (!timer) timer = setTimeout(flush, WAIT_MS);
@@ -119,16 +138,25 @@ function flush(beacon = false) {
 }
 
 // Count one event. `n`: a small number such as a score. `detail`: a short label.
-export function track(name, n, detail) {
+// `extra`: { mode, first, gaps, cause } for round_start and round_end.
+export function track(name, n, detail, extra) {
+  if (!EVENTS.includes(name)) {
+    console.warn(`track: unknown event "${name}" not sent`);
+    return;
+  }
   if (!ACTIVE) return;
   touch();
-  push(name, n, detail);
+  push(name, n, detail, extra);
 }
 
 export const sessions = {
   // Sessions on this phone so far, counting this one.
   get count() {
     return session.count;
+  },
+  // 1 while this is the device's first session, else 0 (for round_start and round_end).
+  get first() {
+    return session.count <= 1 ? 1 : 0;
   },
 };
 
