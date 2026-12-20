@@ -72,8 +72,17 @@ function makeDawnSky() {
   try {
     const d = g.getImageData(0, 0, c.width, c.height);
     const p = d.data;
+    // Roughly the glass between the tied-back curtains (fractions of the box),
+    // so navy specks in the curtain fabric stay as they are.
+    const outline = new Path2D();
+    [[0.3, 0.07], [0.71, 0.07], [0.72, 0.25], [0.85, 0.44], [0.85, 0.98], [0.13, 0.98], [0.12, 0.44], [0.28, 0.25]]
+      .forEach(([fx, fy], i) => outline[i ? 'lineTo' : 'moveTo'](fx * c.width, fy * c.height));
+    outline.closePath();
     for (let i = 0; i < p.length; i += 4) {
-      const glass = p[i + 2] > p[i] + 18 && p[i + 2] >= p[i + 1] && p[i] < 90; // dark navy
+      const x = (i / 4) % c.width;
+      const y = Math.floor(i / 4 / c.width);
+      const glass = p[i + 2] > p[i] + 18 && p[i + 2] >= p[i + 1] && p[i] < 90 // dark navy
+        && g.isPointInPath(outline, x, y);
       p[i + 3] = glass ? 255 : 0;
     }
     g.putImageData(d, 0, 0);
@@ -88,7 +97,9 @@ function makeDawnSky() {
   sky.addColorStop(1, '#ffe29a');
   g.fillStyle = sky;
   g.fillRect(0, 0, c.width, c.height);
-  // The sun just peeping over the sill.
+  // The sun just peeping over the sill (source-atop: on the glass only,
+  // without clearing the sky round it as source-in would).
+  g.globalCompositeOperation = 'source-atop';
   g.fillStyle = '#fff2b8';
   g.beginPath();
   g.arc(c.width * 0.55, c.height * 0.97, c.width * 0.17, Math.PI, 0);

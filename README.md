@@ -29,6 +29,8 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 | N | Debug: start the NEPA power event now |
 | W | Debug: the sleeper swats now, at Amos's height (D shows the band) |
 
+Using D, N or W during a round makes it a debug round: it sets no best and posts no score.
+
 ## Run it locally
 
 It's plain JavaScript, HTML and a canvas, with no framework and no build step. The code uses ES modules, which browsers won't load from a `file://` path, so serve the folder with any static web server and open the address it prints:
@@ -66,7 +68,10 @@ src/
   main.js         boot, fixed-timestep loop (60 updates/s), scaling, input
   game.js         states (title, ready, playing, paused, dying, game over), drawing, share text
   mosquito.js     Amos: flap, gravity, ceiling stop, drawing
-  obstacles.js    obstacle pairs, scrolling, scoring, difficulty ramp
+  obstacles.js    obstacle pairs, scrolling, scoring
+  course.js       each mode's numbers: speed, gap size, spacing, gap heights, the difficulty ramp
+  guide.js        the guided first flight's words, guide line and flap arc
+  learner.js      Small small mode: who is offered it, moving between its levels
   nepa.js         power event, lighting, fan gusts, wind lines, banners
   noise.js        noise meter, the sleeper's swat, sound rings, sleep bubble
   sprites.js      asset table, loader, hitboxes, outlines, obstacle cropping
@@ -120,6 +125,100 @@ Every number that changes how the game feels lives in [`src/config.js`](src/conf
 Each sprite's on-screen size and hitboxes are in the asset table at the top of [`src/sprites.js`](src/sprites.js). Hitboxes are in on-screen pixels and cover only the solid parts, so near-misses count as misses. Press **D** in game to see them.
 
 If an image fails to load, the game draws coloured boxes in its place, so it stays playable.
+
+## Phase 2.1 switches
+
+Five features are built but switched off. Each has its own switch near the end of [`src/config.js`](src/config.js), and all are `false`. With every switch off, the game plays exactly as before: 40 autopilot rounds gave the same scores, crashes and frame counts as the version before Phase 2.1.
+
+| Switch | What it turns on |
+| --- | --- |
+| `GUIDED_FLIGHT` | The guided first flight for new players |
+| `CRASH_TIPS` | Tips on the game over card, and a practice replay of the opening |
+| `SMALL_SMALL` | Small small mode, an easier game for players who are stuck |
+| `GAME_FEEL` | Small touches borrowed from Chrome's dinosaur game |
+| `DODGE_REWARD` | +2 Bites for dodging the sleeper's swat |
+
+`FALL_GRAVITY_MULT` (default 1.0) makes Amos fall faster than he rises, if set above 1. It isn't tied to a switch. A flap already sets Amos's upward speed rather than adding to it, so a flap in a dive lifts as much as one from a hover.
+
+**Modes.** Every round has a mode, sent with `round_start` and `round_end`:
+
+| Mode | When | On the leaderboard |
+| --- | --- | --- |
+| `classic` | the normal game | yes |
+| `guided` | the guided first flight, and How to fly | no |
+| `practice` | the opening replayed after crashes (`CRASH_TIPS`) | no |
+| `learner` | Small small | no |
+
+Rounds that aren't `classic` show a tag (Practice, Small small) in the corner and on the game over card. They never set a best, never ask for a run token and never post. Neither do recording-mode or debug rounds.
+
+### Guided first flight (`GUIDED_FLIGHT`)
+
+A new player (no best, never finished or skipped the lesson) starts in a guided round. The numbers are in `GUIDED` in `config.js`:
+
+| Moment | Player sees | Game does |
+| --- | --- | --- |
+| Takeoff | "Tap make Amos fly." | 2 s of clear air; the first tap draws a short arc showing where one flap carries Amos |
+| First fall | "Stop tapping make e come down." | a wide opening just below, with a dotted guide line through its centre |
+| Gap 1 | "1 Bite! You don start." | soft tick; the next gap is almost level |
+| Gap 2 | "Small taps. Give am space." | the next gap a little higher; the guide line fades |
+| Gap 3 | "You sabi fly!" | the words stop; the lesson is done |
+
+Gaps 1–3 move at 75% speed and are 140% as tall. Each gap's centre is at most 64 px from the last. Gaps 4–6 ease back to normal, and the noise meter, NEPA, coil smoke and gusts start after gap 6. Gravity, flap push and max fall speed don't change. The first floor touch before gap 1 bounces Amos up once, with "Tap now!".
+
+The title screen keeps to Tap to fly, the trophy, mute and **Skip intro** while the lesson waits: no wall notice, no "#1 this week" line, no home-screen note, and no hint lines during the flight. Clearing gap 3 or tapping Skip intro ends the lesson for good (`amoskito.lesson`). After that, **How to fly** on the title screen plays the guided flight again. The counter `tutorial_step` records each gap (`done`) or a skip (`skipped`).
+
+### Crash tips (`CRASH_TIPS`)
+
+While the best is under 3 (`TIPS_UNTIL_BEST`), the game over card shows a tip for what Amos hit in place of the joke line (`TIPS`). If two normal rounds in a row end at the same gap of the opening (before gap 3), the next round is a practice round: the guided opening with its guide line, without the words.
+
+### Small small (`SMALL_SMALL`)
+
+Offered on the game over card after the 3rd round if the best is still under 3: "This one dey hard? Make we do am small small." **Yes, make am easy** starts it at level 3. **I go manage** declines. The offer comes back once in each of the 2nd and 3rd sessions while the best stays under 3. The numbers are in `LEARNER` in `config.js`:
+
+| | Level 3 (easiest) | Level 2 | Level 1 |
+| --- | --- | --- | --- |
+| Speed (normal 160 px/s) | 120 | 133 | 147 |
+| Gap size (normal 190 px) | 266 | 241 | 215 |
+| Pair spacing (normal 220 px) | 260 | 247 | 233 |
+| Coil smoke | harmless | harmless | deadly |
+| Free knock (bounce off the first bump, "Shake body!") | yes | yes | no |
+| NEPA's first light (normal: from 3 Bites) | from 10 Bites | from 8 | from 5 |
+| Gust strength | half | two thirds | five sixths |
+
+Each level sits evenly between the normal game and `LEARNER.EASY`.
+
+At every level there's no noise meter or swat, and no speed-up after 20 Bites. Gravity, flap push and max fall speed are the same as the normal game. A round of 8+ Bites moves one level towards normal; three rounds in a row under 2 move one level back. Leaving level 1 is **graduating**: the card says "You don graduate! Oga don dey wait.", Amos wears a graduation cap from then on (`amoskito.cap`), and the normal game's noise hint shows again. Scores in Small small never reach the leaderboard. The share card gets a "Small small" sash. The cap is drawn in code (`drawCap` in `src/mosquito.js`) until there's art for it.
+
+### Game feel (`GAME_FEEL`)
+
+The numbers are in `FEEL` in `config.js`.
+
+- Fly again ignores taps for 750 ms instead of 300–350 ms.
+- Obstacle hitboxes have their corners cut by 4 px, so a graze on a corner slips past. D draws the cut shape.
+- No gap's centre is further from the last than Amos can reach in the time between them (with a safety margin).
+- No more than two of the same bottom obstacle in a row.
+- The first pair starts a little further away.
+- Amos tilts nose up after a flap and nose down as he falls.
+- Every 10 Bites the score pulses with a chime, bigger at 50 and 100. At 100 the window turns to dawn and a rooster crows: "Morning don reach!"
+
+Amos's hitbox is **not** changed yet. With `GAME_FEEL` on, D shows the current box (solid green) and a proposed smaller one (dashed cyan, `hitboxProposed` in `src/sprites.js`). To use the proposed box, rename it `hitboxFeel`.
+
+### Dodge reward (`DODGE_REWARD`)
+
+When the swat's clap closes without Amos in it, he earns 2 Bites ("+2 · Oga miss!", and "E no catch am!" the first time). That's at most 2 paid dodges a round, at least 3 gaps apart. Later dodges just say "Oga miss!". It's paid only when the clap finishes, and never for a swat started with W. When a round had bonuses, the game over card adds a breakdown such as "18 gaps + 3 NEPA + 2 dodge = 23 Bites". The counter `dodge_reward` records each paid dodge.
+
+The server's score limit allows 4 more Bites, but only for runs started with this switch on (see [Score checks](#score-checks)).
+
+### Trying them
+
+To turn switches on in your own browser without editing `config.js`, run this in the console and reload:
+
+```js
+localStorage.setItem('amoskito.testHook', '1');
+localStorage.setItem('amoskito.testFlags', JSON.stringify({ GUIDED_FLIGHT: true, SMALL_SMALL: true }));
+```
+
+`amoskito.testFlags` overrides any `config.js` value. The hook also puts `game` and `audio` on `window`. Remove both keys to go back. Players never have them set.
 
 ### Noise and the swat
 
@@ -194,7 +293,7 @@ Amos's buzz copies a real mosquito: a whine at its wingbeat pitch (about 520 Hz)
 
 The `BUZZ_*` values in `config.js` tune all of this. To use a real recording instead, set `AUDIO_FILES.buzzLoop` to a short mosquito clip that loops seamlessly. It keeps the zips, swoops, filtering and volume.
 
-The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`) replaces the synthesised version. A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
+The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`, and for Phase 2.1 `tick`, `chime`, `chimeBig`, `rooster`) replaces the synthesised version. Phase 2.1's voice lines have no recordings yet (`shakeBody`, `graduated`, `eNoCatchAm`, `ogaDonTire` are `null`), so they show as text only. `ogaDonTire` isn't used anywhere yet. A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
 
 The game shows every voice line as text too, so it stays clear with the sound off.
 
@@ -279,9 +378,9 @@ Names must be 2 to 20 characters: letters, numbers, spaces and `. , ' - _ ! ? &`
 
 ### Score checks
 
-1. When a round starts, the game asks the server for a **run token**. The server stores it with its own clock time.
+1. When a normal round starts, the game asks the server for a **run token**, saying the round's mode and rules version. The server stores both with its own clock time. Only `classic` runs can post. Guided, practice, Small small, recording and debug rounds never ask.
 2. A score must come with that token. Each token works once and expires after 6 hours.
-3. The server works out how long the round lasted and refuses any score above what's possible in that time. The limit is one setting, `SCORE_LIMIT` at the top of [`worker/index.js`](worker/index.js): one obstacle pair per 1.4 s, plus 3 Bites per NEPA event (the first possible at 13 s, then at most one per 25 s), times a 1.5 margin for the speed-up, plus 5. For example, a 60 s round can claim at most 81 Bites; a perfect one gets about 59.
+3. The server works out how long the round lasted and refuses any score above what's possible in that time. The limit is one setting, `SCORE_LIMIT` at the top of [`worker/index.js`](worker/index.js): one obstacle pair per 1.4 s, plus 3 Bites per NEPA event (the first possible at 13 s, then at most one per 25 s), times a 1.5 margin for the speed-up, plus 5. For example, a 60 s round can claim at most 81 Bites; a perfect one gets about 59. Runs started under rules version 2 (`DODGE_REWARD` on; `RULES` in the Worker) may claim `DODGE_BONUS` (4) more. An unknown rules version is refused when the run starts. Runs stored before [`migrations/0005_run_rules.sql`](migrations/0005_run_rules.sql) count as classic, rules 1.
 4. Submissions are rate-limited per account (12 a minute, 300 an hour) and per IP address (60 a minute), and new names per IP address (30 an hour). The per-IP limits are generous because Nigerian mobile networks put many phones behind one address. They're in `RATE_LIMITS`.
 
 The sleeper's swat needs no change here: it can only end rounds early, never add Bites or speed Amos up, so honest scores stay under the same limit. (In the 40 test rounds for [Noise and the swat](#noise-and-the-swat), every score was under it.)
@@ -298,7 +397,7 @@ npx wrangler d1 execute amos-kito --remote --command "SELECT reason, COUNT(*) AS
 npx wrangler d1 execute amos-kito --remote --command "SELECT datetime(at/1000,'unixepoch') AS time, reason, score, round(seconds) AS secs, detail, (SELECT name FROM players WHERE id = player_id) AS name FROM rejections ORDER BY at DESC LIMIT 30"
 ```
 
-Reasons: `too_high` (score impossible for the round's length), `bad_run` (unknown or reused token), `no_run`, `old_run`, `bad_score` (not a whole number), `rate_player`, `rate_ip`, `rate_name`, `name_blocked`. A few `bad_run` or `too_high` now and then can be flaky connections; many from one player or IP hash is someone trying.
+Reasons: `too_high` (score impossible for the round's length; `detail` gives the limit and rules version), `unranked` (a run started in a mode that can't post), `bad_run` (unknown or reused token), `no_run`, `old_run`, `bad_score` (not a whole number), `rate_player`, `rate_ip`, `rate_name`, `name_blocked`. A few `bad_run` or `too_high` now and then can be flaky connections; many from one player or IP hash is someone trying.
 
 Delete a bad entry by hand:
 
@@ -308,7 +407,7 @@ npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE pl
 
 **Recording mode** (`?record=1`) leaves out the HTML screens, so promo clips keep the canvas-drawn game over screen. It also sends no usage counters, counts no sessions and never shows the home screen note.
 
-If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing:
+If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing. Phase 2 adds two, and both only add columns: `0004_event_details.sql` (the counters' mode, gaps, cause, first session) and `0005_run_rules.sql` (each run's mode and rules version). Apply both before deploying the Worker that uses them, or saving counters and starting rounds will fail:
 
 ```powershell
 npx wrangler d1 migrations apply amos-kito --remote
@@ -323,7 +422,7 @@ npx wrangler d1 migrations apply amos-kito --remote
 - It waits for the fonts before drawing, and is saved as a JPEG under 300 KB (the quality steps down until it fits; a card is usually about 260 KB).
 - It's made in the background half a second after the game over card appears, so it's ready when Share is tapped (browsers only open the share sheet straight after a tap). Saving a name on the card makes it again with the name.
 
-Where the phone can share files (`navigator.canShare({ files })`, most phones), the share sheet gets the image and this text: "Amos Kito survived {n} obstacles. This mosquito no gree sleep. Beat my score! https://amoskito.app/". Elsewhere (most computers), the image downloads, the text is copied, and a toast says "Image saved. Share text copied."
+Where the phone can share files (`navigator.canShare({ files })`, most phones), the share sheet gets the image and this text: "Amos Kito earned {n} Bites. This mosquito no gree sleep. Beat my score! https://amoskito.app/". Elsewhere (most computers), the image downloads, the text is copied, and a toast says "Image saved. Share text copied."
 
 **Challenge a friend** on the leaderboard still shares text only.
 
