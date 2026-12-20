@@ -22,7 +22,14 @@ if (RECORD) {
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-const game = new Game();
+const game = new Game({ recording: RECORD });
+// Test hook (tools/tests): with localStorage amoskito.testHook = '1' the game
+// and its sound are reachable from the console. config.js reads the flags.
+try {
+  if (localStorage.getItem('amoskito.testHook') === '1') Object.assign(window, { game, audio });
+} catch (e) {
+  // storage blocked: no hook
+}
 // The HTML game-over card and leaderboard. Left out while recording, so the
 // clip keeps the canvas-drawn game over screen.
 const ui = RECORD ? null : new Ui(game);

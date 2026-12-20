@@ -536,11 +536,71 @@ GameAudio.prototype.synths = {
     wob.stop(t + S + 0.05);
   },
 
+  // Guided first flight: a soft tick for each of the first three gaps.
+  tick(t) {
+    const o = this.osc('triangle', 1320);
+    const g = this.gain(0);
+    o.connect(g).connect(this.master);
+    this.env(g, t, 0.12, 0.003, 0.07);
+    o.start(t);
+    o.stop(t + 0.1);
+  },
+
+  // GAME_FEEL milestone every 10 Bites: two quick bell notes.
+  chime(t) {
+    [[1047, 0], [1568, 0.07]].forEach(([f, d]) => {
+      const o = this.osc('sine', f);
+      const g = this.gain(0);
+      o.connect(g).connect(this.master);
+      this.env(g, t + d, 0.14, 0.004, 0.35);
+      o.start(t + d);
+      o.stop(t + d + 0.42);
+    });
+  },
+
+  // 50 and 100 Bites: a rising three-note chime.
+  chimeBig(t) {
+    [[1047, 0], [1319, 0.08], [1568, 0.16], [2093, 0.24]].forEach(([f, d]) => {
+      const o = this.osc('sine', f);
+      const g = this.gain(0);
+      o.connect(g).connect(this.master);
+      this.env(g, t + d, 0.15, 0.004, 0.5);
+      o.start(t + d);
+      o.stop(t + d + 0.56);
+    });
+  },
+
+  // 100 Bites, dawn: a cartoon rooster, "kokoroko!", from a sawtooth through
+  // a vowel filter. A placeholder until there's a recording.
+  rooster(t) {
+    const notes = [[620, 0.12], [700, 0.12], [660, 0.1], [880, 0.5]];
+    let at = t;
+    for (const [f, d] of notes) {
+      const o = this.osc('sawtooth', f);
+      o.frequency.setValueAtTime(f, at);
+      o.frequency.linearRampToValueAtTime(f * (d > 0.3 ? 0.8 : 1.05), at + d);
+      const bp = this.filter('bandpass', 1300, 2.5);
+      const g = this.gain(0);
+      o.connect(bp).connect(g).connect(this.master);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.16, at + 0.02);
+      g.gain.setValueAtTime(0.16, at + d * 0.7);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + d);
+      o.start(at);
+      o.stop(at + d + 0.02);
+      at += d + 0.03;
+    }
+  },
+
   // Voice lines have no synth: they play only from recorded files.
   upNepa() {},
   nepaTookLight() {},
   youNoSeeRoad() {},
   demDonSlapYou() {},
+  shakeBody() {},
+  graduated() {},
+  eNoCatchAm() {},
+  ogaDonTire() {},
 };
 
 export const audio = new GameAudio();

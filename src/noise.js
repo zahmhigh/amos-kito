@@ -37,11 +37,14 @@ export class Noise {
     this.reset();
   }
 
+  // Off with NOISE_ENABLED, or for a round (or part of one) whose mode has no
+  // noise: Small small, and a guided flight until gap 6.
   get on() {
-    return !!CONFIG.NOISE_ENABLED;
+    return !!CONFIG.NOISE_ENABLED && this.enabled;
   }
 
   reset() {
+    this.enabled = true;
     this.meter = 0;
     this.peak = 0;              // highest meter level this round (sent with round_end)
     this.sinceFlap = Infinity;
@@ -79,9 +82,9 @@ export class Noise {
   }
 
   // One playing step. Returns what happened, for the game to act on:
-  // { started, clap, ended }.
+  // { started, clap, ended, debug }. debug: the swat that ended was the W key's.
   update(dt, { lit, amosY }) {
-    const ev = { started: false, clap: false, ended: false };
+    const ev = { started: false, clap: false, ended: false, debug: false };
     if (!this.on) return ev;
     this.roundT += dt;
     this.sinceFlap += dt;
@@ -98,6 +101,7 @@ export class Noise {
         s.t -= CONFIG.SWAT_WARNING_S;
         ev.clap = true;
       } else if (s.phase === 'clap' && s.t >= CONFIG.SWAT_CLAP_S) {
+        ev.debug = !!s.debug;
         this.swat = null;
         this.lastSwatEnd = this.roundT;
         this.meter = CONFIG.NOISE_AFTER_SWAT;
@@ -123,12 +127,13 @@ export class Noise {
   }
 
   // Start a swat on a band centred on height y, kept far enough from the top
-  // and bottom that every part of the hands stays on screen.
-  startSwat(y) {
+  // and bottom that every part of the hands stays on screen. debug: the W key's
+  // (never pays the dodge reward).
+  startSwat(y, debug = false) {
     const half = CONFIG.SWAT_BAND_H / 2;
     const lo = half + CONFIG.HANDS_PALM_Y;
     const hi = H - half - (CONFIG.HANDS_H - CONFIG.HANDS_PALM_Y);
-    this.swat = { c: Math.min(hi, Math.max(lo, y)), t: 0, phase: 'warning' };
+    this.swat = { c: Math.min(hi, Math.max(lo, y)), t: 0, phase: 'warning', debug };
   }
 
   clapping() {

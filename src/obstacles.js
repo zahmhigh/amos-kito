@@ -1,66 +1,69 @@
 // Scrolling obstacle pairs: clothes from the top, bedpost or coil from the bottom.
+// Speed, gap, spacing and where each gap sits come from the round's course
+// (src/course.js), which depends on the mode.
 
 import { CONFIG } from './config.js';
 import { drawObstacle, hitboxesFor, buildCoilArt } from './sprites.js';
+import { makeCourse, speedFor, gapFor } from './course.js';
 
-function randRange(min, max) {
-  return min + Math.random() * (max - min);
-}
-
-// Difficulty ramp: speed and gap for a given score.
-function rampSteps(bites, every) {
-  return Math.floor(Math.max(0, bites - CONFIG.RAMP_START_BITES) / every);
-}
-
-export function speedFor(bites) {
-  const s = CONFIG.SCROLL_SPEED + CONFIG.RAMP_SPEED_STEP * rampSteps(bites, CONFIG.RAMP_SPEED_EVERY);
-  return Math.min(s, CONFIG.RAMP_SPEED_MAX);
-}
-
-export function gapFor(bites) {
-  const g = CONFIG.GAP_SIZE - CONFIG.RAMP_GAP_STEP * rampSteps(bites, CONFIG.RAMP_GAP_EVERY);
-  return Math.max(g, CONFIG.RAMP_GAP_MIN);
-}
+export { speedFor, gapFor };
 
 export class Obstacles {
   constructor() {
     this.reset();
   }
 
-  reset() {
+  reset(course = makeCourse('classic')) {
+    this.course = course;
     this.pairs = [];
     this.passedCount = 0; // pairs cleared this round (the score without bonuses)
-    this.nextX = CONFIG.FIRST_PAIR_X;
+    this.spawned = 0;     // pairs made this round
+    this.lastCentre = null;
+    this.lastKey = null;  // GAME_FEEL: the last bottom obstacle, and how many in a row
+    this.sameRun = 0;
+    this.nextX = course.firstPairX();
     this.setBites(0);
   }
 
   // Called with the current score; new pairs use the gap, all pairs the speed.
   setBites(bites) {
-    this.speed = speedFor(bites);
-    this.gap = gapFor(bites);
+    this.bites = bites;
+    this.speed = this.course.speed(bites, this.passedCount);
   }
 
   spawn(x) {
-    const gap = this.gap;
-    const maxTop = Math.min(CONFIG.LONGEST_TOP, CONFIG.FLOOR_Y - gap - CONFIG.MIN_TOP);
-    const gapTop = Math.round(randRange(CONFIG.MIN_TOP, maxTop));
+    const index = this.spawned + 1;
+    const gap = this.course.gap(this.bites, index);
+    const gapTop = this.course.gapTop(index, gap, this.lastCentre, this.speed);
+    let bottomKey = Math.random() < 0.5 ? 'bedpost' : 'coil';
+    if (CONFIG.GAME_FEEL) {
+      // Never more than MAX_SAME_IN_ROW of the same bottom obstacle in a row.
+      if (bottomKey === this.lastKey && this.sameRun >= CONFIG.FEEL.MAX_SAME_IN_ROW) {
+        bottomKey = bottomKey === 'bedpost' ? 'coil' : 'bedpost';
+      }
+      this.sameRun = bottomKey === this.lastKey ? this.sameRun + 1 : 1;
+      this.lastKey = bottomKey;
+    }
     const pair = {
       x,
+      index,
       gapTop,
       gapBottom: gapTop + gap,
-      bottomKey: Math.random() < 0.5 ? 'bedpost' : 'coil',
+      bottomKey,
       passed: false,
       art: {},
     };
     // Coil smoke is fitted to this obstacle's length once, at spawn.
     if (pair.bottomKey === 'coil') pair.art.coil = buildCoilArt(CONFIG.FLOOR_Y - pair.gapBottom);
     this.pairs.push(pair);
+    this.spawned = index;
+    this.lastCentre = gapTop + gap / 2;
   }
 
   // Returns the number of pairs passed this step.
   update(dt, mosquitoLeft) {
     const dx = this.speed * dt;
-    const period = CONFIG.OBSTACLE_WIDTH + CONFIG.PAIR_SPACING;
+    const period = CONFIG.OBSTACLE_WIDTH + this.course.spacing();
 
     for (const p of this.pairs) p.x -= dx;
     this.nextX -= dx;
@@ -82,6 +85,11 @@ export class Obstacles {
     return scored;
   }
 
+  // The next pair Amos hasn't cleared yet.
+  next() {
+    return this.pairs.find((p) => !p.passed) || null;
+  }
+
   // On-screen rects for each obstacle in a pair.
   rects(p) {
     const w = CONFIG.OBSTACLE_WIDTH;
@@ -92,13 +100,13 @@ export class Obstacles {
   }
 
   // Every solid box, tagged with what it belongs to ('clothes', 'bedpost' or
-  // 'coil'; the coil's smoke box counts as 'coil').
+  // 'coil'; the coil's smoke box counts as 'coil' and also has smoke: true).
   hitboxes() {
     const out = [];
     for (const p of this.pairs) {
       const r = this.rects(p);
       for (const side of [r.top, r.bottom]) {
-        for (const b of hitboxesFor(side.key, side.rect)) out.push({ ...b, key: side.key });
+        for (const b of hitboxesFor(side.key, side.rect)) out.push({ ...b, key: side.key, top: side === r.top });
       }
     }
     return out;

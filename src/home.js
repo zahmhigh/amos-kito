@@ -101,6 +101,7 @@ export class HomePrompt {
       && sessions.count >= P.FROM_SESSION
       && !standalone()
       && this.game.state === 'title'
+      && !this.game.introOnTitle() // not over the guided first flight's title screen
       && !this.ui.blocking();
   }
 

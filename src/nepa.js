@@ -53,6 +53,9 @@ export class Nepa {
   }
 
   reset() {
+    this.enabled = true;     // off for part of a guided flight (src/course.js)
+    this.minBites = CONFIG.NEPA_FIRST_MIN_BITES; // Small small waits longer
+    this.gustMult = 1;       // Small small: weaker gusts
     this.state = 'idle';
     this.t = 0;              // time in the current state
     this.roundT = 0;         // time since the round started
@@ -74,6 +77,7 @@ export class Nepa {
 
   // Advance the event. Returns bonus bites earned this step.
   update(dt, score) {
+    if (!this.enabled) return 0; // the clock waits too, so the first light comes 8-12 s after it's on
     this.roundT += dt;
     this.bannerT = Math.max(0, this.bannerT - dt);
     this.shoutT = Math.max(0, this.shoutT - dt);
@@ -84,7 +88,7 @@ export class Nepa {
       case 'idle': {
         this.idleT += dt;
         const clock = this.first ? this.roundT : this.idleT;
-        const ready = !this.first || score >= CONFIG.NEPA_FIRST_MIN_BITES;
+        const ready = !this.first || score >= this.minBites;
         if (clock >= this.nextAt && ready) this.enter('flicker');
         break;
       }
@@ -184,7 +188,7 @@ export class Nepa {
   gust() {
     if (this.gustEnv <= 0) return 0;
     const phase = (this.gustT / CONFIG.GUST_PERIOD_S) * Math.PI * 2;
-    return this.gustSign * CONFIG.GUST_AMPLITUDE * this.gustEnv * Math.sin(phase);
+    return this.gustSign * CONFIG.GUST_AMPLITUDE * this.gustMult * this.gustEnv * Math.sin(phase);
   }
 
   // -1..1, which way the wind is pushing right now (for visuals).

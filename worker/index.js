@@ -22,7 +22,19 @@ export const SCORE_LIMIT = {
   NEPA_EVERY_S: 25,        // then at most one per 25 s: 20 s wait + flicker + 5 s of light
   MARGIN: 1.5,             // allow 50% more than the above, for the speed-up and timing
   EXTRA_BITES: 5,          // plus a few more, for the first pairs
+  DODGE_BONUS: 4,          // rules with the dodge reward: at most 2 paid dodges of 2 Bites
 };
+
+// Rules versions a run can be started under (the client's CONFIG.rulesVersion()).
+// A run token keeps its version, so a round is checked by the rules it was played with.
+export const RULES = {
+  1: { dodge: false },     // the game as it was before Phase 2.1
+  2: { dodge: true },      // DODGE_REWARD on
+};
+
+// Only rounds of the normal game may post. Other modes may still ask for a
+// run (an older or changed client), but can never claim it.
+const RANKED_MODES = ['classic'];
 
 // [most requests, per this many seconds]. Generous per IP address, because
 // Nigerian mobile networks put many phones behind one address.
@@ -159,12 +171,13 @@ async function route(request, env, url) {
 
 // ---- Helpers ----
 
-export function maxBites(seconds) {
+export function maxBites(seconds, rules = 1) {
   const L = SCORE_LIMIT;
   const t = Math.max(0, seconds) * L.MARGIN;
   const pairs = Math.floor(t / L.SECONDS_PER_PAIR);
   const nepa = t < L.FIRST_NEPA_S ? 0 : 1 + Math.floor((t - L.FIRST_NEPA_S) / L.NEPA_EVERY_S);
-  return pairs + nepa * L.NEPA_BONUS + L.EXTRA_BITES;
+  const dodge = RULES[rules] && RULES[rules].dodge ? L.DODGE_BONUS : 0;
+  return pairs + nepa * L.NEPA_BONUS + L.EXTRA_BITES + dodge;
 }
 
 function weekPeriod(now) {
@@ -257,9 +270,15 @@ async function startRun(request, env) {
   if (!(await allow(env, `run:ip:${await ipKey(request)}`, RATE_LIMITS.runPerIp))) {
     throw new HttpError(429, 'rate', 'Too many rounds at once. Try again in a minute.');
   }
+  // { mode, rules } from the client; an older client sends neither (classic, rules 1).
+  const body = await readJson(request).catch(() => ({}));
+  const mode = body && body.mode !== undefined ? body.mode : 'classic';
+  const rules = body && body.rules !== undefined ? body.rules : 1;
+  if (typeof mode !== 'string' || !/^[a-z]{1,16}$/.test(mode)) throw new HttpError(400, 'mode', 'Bad mode');
+  if (!Object.hasOwn(RULES, String(rules)) || !Number.isInteger(rules)) throw new HttpError(400, 'rules', 'Unknown rules version');
   const now = Date.now();
   const id = randomId();
-  const stmts = [env.DB.prepare('INSERT INTO runs (id, started_at) VALUES (?, ?)').bind(id, now)];
+  const stmts = [env.DB.prepare('INSERT INTO runs (id, started_at, mode, rules) VALUES (?, ?, ?, ?)').bind(id, now, mode, rules)];
   if (Math.random() < 0.02) {
     stmts.push(env.DB.prepare('DELETE FROM runs WHERE started_at < ?').bind(now - RUN_TTL_MS));
   }
@@ -289,10 +308,16 @@ async function claimRun(env, { runId, score, playerId, ip }) {
     await log('no_run');
     throw new HttpError(400, 'run', 'This round can’t be posted');
   }
-  const run = await env.DB.prepare('DELETE FROM runs WHERE id = ? RETURNING started_at').bind(runId).first();
+  const run = await env.DB.prepare('DELETE FROM runs WHERE id = ? RETURNING started_at, mode, rules').bind(runId).first();
   if (!run) {
     await log('bad_run', { detail: runId.slice(0, 40) }); // unknown, already used, or expired
     throw new HttpError(400, 'run', 'This round can’t be posted');
+  }
+  const mode = run.mode || 'classic'; // runs from before 0005: classic
+  const rules = run.rules || 1;
+  if (!RANKED_MODES.includes(mode)) {
+    await log('unranked', { detail: mode.slice(0, 40) });
+    throw new HttpError(400, 'run', 'Practice rounds aren’t posted');
   }
   const now = Date.now();
   const seconds = (now - run.started_at) / 1000;
@@ -300,9 +325,9 @@ async function claimRun(env, { runId, score, playerId, ip }) {
     await log('old_run', { seconds });
     throw new HttpError(400, 'run', 'This round can’t be posted');
   }
-  const limit = maxBites(seconds);
+  const limit = maxBites(seconds, rules);
   if (score > limit) {
-    await log('too_high', { seconds, detail: `limit ${limit}` });
+    await log('too_high', { seconds, detail: `limit ${limit} rules ${rules}` });
     throw new HttpError(400, 'score', 'That score doesn’t add up');
   }
   return now;

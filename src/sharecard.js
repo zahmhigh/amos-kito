@@ -125,7 +125,9 @@ function drawAnkara(ctx, tile) {
 }
 
 // The card as a canvas. { name, score, newBest }
-export async function drawCard({ name, score, newBest }) {
+// label: '' for the normal game; "Small small" or "Practice" puts a ribbon
+// across the mugshot's corner, so a learner's card never passes for a ranked one.
+export async function drawCard({ name, score, newBest, label = '' }) {
   const [[tile, amos]] = await Promise.all([loadImages(), loadFonts()]);
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -157,6 +159,7 @@ export async function drawCard({ name, score, newBest }) {
   const ah = aw * (amos.height / amos.width);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(amos, box.x + 20, box.y + (box.h - ah) / 2, aw, ah);
+  if (label) drawRibbon(ctx, label, box);
 
   // Name, "New best!", score.
   let y = newBest ? 1150 : 1200;
@@ -178,6 +181,27 @@ export async function drawCard({ name, score, newBest }) {
   line(ctx, 'amoskito.app', W / 2, rb.y + 198, { size: 112, font: SANS, weight: '900', maxW: rb.w - 60 });
 
   return canvas;
+}
+
+// A green sash across the mugshot's top right corner.
+function drawRibbon(ctx, label, box) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(box.x, box.y, box.w, box.h);
+  ctx.clip();
+  ctx.translate(box.x + box.w - 150, box.y + 150);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = '#2e8a55';
+  ctx.fillRect(-340, -50, 680, 100);
+  ctx.strokeStyle = '#f3e6c2';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(-340, -42, 680, 84);
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 54px ${SANS}`;
+  ctx.fillText(label.toUpperCase(), 0, 3, 420);
+  ctx.restore();
 }
 
 function toBlob(canvas, quality) {

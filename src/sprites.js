@@ -25,6 +25,10 @@ export const ASSETS = {
     outline: true,
     // Body only (head, thorax, front of abdomen): no wings, legs or nose.
     hitboxes: [{ x: 26, y: 21, w: 26, h: 13 }],
+    // GAME_FEEL's proposed smaller box: drawn dashed beside the old one in the
+    // D view, NOT used for hits until it's approved. To use it, rename it
+    // hitboxFeel (src/mosquito.js uses hitboxFeel when GAME_FEEL is on).
+    hitboxProposed: { x: 28, y: 22, w: 22, h: 11 },
     placeholder: [
       { x: 14, y: 4, w: 22, h: 14, color: '#c9d6df' },
       { x: 20, y: 22, w: 26, h: 12, color: '#5a3b2c' },

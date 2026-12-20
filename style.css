@@ -173,6 +173,40 @@ canvas {
 .cal.nb .num { font-size: 44px; }   /* new best: the strip leads, the score steps back */
 .cal .best { font-size: 16px; font-weight: 800; color: var(--ink-soft); }
 
+/* ---- Phase 2.1 additions to the card ---- */
+/* "Practice · not on the leaderboard", "Small small · Level 2 of 3" */
+.cal .tag {
+  align-self: center;
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: #286ebe;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.cal .tag.learn { background: #2e8a55; }
+/* CRASH_TIPS: the tip reads as advice, not a joke */
+.cal .line.tip { color: #1f5f8b; font-size: 17px; }
+.cal .line.tip::before { content: "Tip: "; font-weight: 900; }
+/* DODGE_REWARD: "18 gaps + 3 NEPA + 2 dodge = 23 Bites" */
+.cal .breakdown { font-size: 13px; font-weight: 800; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.cal .learner-note { font-size: 15px; font-weight: 800; color: #2e8a55; }
+/* SMALL_SMALL: the offer */
+.cal .offer {
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(46, 138, 85, 0.14);
+  box-shadow: inset 0 0 0 2px #2e8a55;
+}
+.cal .offer-text { margin-bottom: 8px; font-size: 15px; font-weight: 800; color: var(--ink); }
+.cal .offer .row { display: flex; gap: 8px; }
+.cal .offer .btn { flex: 1; min-height: 44px; font-size: 14px; }
+/* SMALL_SMALL: graduation */
+.cal .grad { display: flex; align-items: center; gap: 6px; }
+.cal .grad[hidden] { display: none; }
+.cal .grad-cap { width: 96px; height: 60px; flex: none; background: none; box-shadow: none; }
+.cal .grad-text { flex: 1; text-align: left; font-size: 17px; font-weight: 900; color: #2e8a55; }
+
 /* New best: the loudest thing on the card */
 .newbest {
   display: flex;
@@ -555,6 +589,24 @@ canvas {
   text-overflow: ellipsis;
 }
 .title-top::after { content: "  \203A"; color: #ffd23f; }
+
+/* ---- Title screen: Skip intro / How to fly (GUIDED_FLIGHT), at the bottom ---- */
+.title-link {
+  position: absolute;
+  left: 50%;
+  top: 560px;
+  transform: translateX(-50%);
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  background: rgba(10, 10, 24, 0.55);
+  color: #ffe7c2;
+  font-size: 15px;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* ---- Privacy note (from the bottom of the leaderboard) ---- */
 .privacy-link {

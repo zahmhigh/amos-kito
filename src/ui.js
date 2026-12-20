@@ -10,6 +10,7 @@ import { track } from './track.js';
 import { makeCard } from './sharecard.js';
 import { HomePrompt } from './home.js';
 import { shareMessage, legacyCopy } from './game.js';
+import { drawCap } from './mosquito.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -82,6 +83,18 @@ export class Ui {
       this.joinFromBoard();
     });
     this.home = new HomePrompt(game, this);
+    // Guided first flight (GUIDED_FLIGHT): Skip intro on its title screen,
+    // How to fly on the title screen afterwards.
+    this.skipIntro = $('#skip-intro');
+    this.howToFly = $('#how-to-fly');
+    this.skipIntro.textContent = CONFIG.GUIDED.SKIP;
+    this.howToFly.textContent = CONFIG.GUIDED.REPLAY;
+    this.skipIntro.addEventListener('click', () => this.game.skipIntro());
+    this.howToFly.addEventListener('click', () => this.game.replayIntro());
+    $('.offer-yes', this.card).textContent = CONFIG.LEARNER.YES;
+    $('.offer-no', this.card).textContent = CONFIG.LEARNER.NO;
+    $('.offer-text', this.card).textContent = CONFIG.LEARNER.OFFER;
+    $('.grad-text', this.card).textContent = CONFIG.LEARNER.GRADUATED;
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!this.privacy.hidden) this.privacy.hidden = true;
@@ -102,8 +115,15 @@ export class Ui {
     const s = this.game.state;
     const show = (s === 'title' || s === 'ready') && this.board.hidden;
     if (this.trophy.hidden === show) this.trophy.hidden = !show;
-    const top = s === 'title' && this.board.hidden && !!this.topLine;
+    const intro = this.game.introOnTitle();
+    // While the guided first flight waits, the title screen keeps to Tap to
+    // fly, the trophy, mute and Skip intro.
+    const top = s === 'title' && this.board.hidden && !!this.topLine && !intro;
     if (this.titleTop.hidden === top) this.titleTop.hidden = !top;
+    const skip = s === 'title' && this.board.hidden && intro;
+    if (this.skipIntro.hidden === skip) this.skipIntro.hidden = !skip;
+    const how = s === 'title' && this.board.hidden && !intro && !!CONFIG.GUIDED_FLIGHT && !!this.game.lesson;
+    if (this.howToFly.hidden === how) this.howToFly.hidden = !how;
     this.home.sync();
   }
 
@@ -137,12 +157,38 @@ export class Ui {
   // the pinned buttons. A new best adds the celebration strip; the name box
   // or the "Posted" line appear only around a new best.
 
-  showGameOver({ score, best, newBest, line, headline, run }) {
+  // Phase 2.1 extras: ranked (false: guided, practice, Small small or a debug
+  // round; no name box, nothing posted), label ("Practice", "Small small"),
+  // tip (line is a crash tip), breakdown ("18 gaps + 3 NEPA + 2 dodge = 23
+  // Bites"), offer (Small small's Yes/No), learnerMove ('down' | 'up' |
+  // 'graduated') and level.
+  showGameOver({ score, best, newBest, line, headline, run, ranked = true, label = '', tip = false,
+    breakdown = '', offer = false, learnerMove = null, level = 0 }) {
     this.run = run;
     this.score = score;
+    this.label = label;
     const card = $('.cal', this.over);
     $('.headline', card).textContent = headline || 'You no see road?!';
-    $('.line', card).textContent = line || '';
+    const lineEl = $('.line', card);
+    lineEl.textContent = line || '';
+    lineEl.classList.toggle('tip', tip);
+    const tag = $('.tag', card);
+    tag.hidden = !label;
+    tag.classList.toggle('learn', label === CONFIG.LEARNER.LABEL); // green; Practice is blue, as in the game
+    tag.textContent = label === CONFIG.LEARNER.LABEL && level > 0 && learnerMove !== 'graduated'
+      ? `${label} · ${CONFIG.LEARNER.LEVEL_TEXT.replace('{n}', level)}`
+      : label ? `${label} · not on the leaderboard` : '';
+    const bd = $('.breakdown', card);
+    bd.hidden = !breakdown;
+    bd.textContent = breakdown;
+    $('.offer', card).hidden = !offer;
+    const grad = learnerMove === 'graduated';
+    $('.grad', card).hidden = !grad;
+    if (grad) this.drawGradCap($('.grad-cap', card));
+    const note = $('.learner-note', card);
+    const noteText = learnerMove === 'down' ? CONFIG.LEARNER.DOWN_TEXT : learnerMove === 'up' ? CONFIG.LEARNER.UP_TEXT : '';
+    note.hidden = !noteText;
+    note.textContent = noteText;
     $('.num', card).textContent = fmt(score);
     $('.unit', card).textContent = score === 1 ? 'Bite' : 'Bites';
     $('.newbest', card).hidden = !newBest;
@@ -163,7 +209,9 @@ export class Ui {
     fitText($('.headline', card), 33);
     this.fitCard();
 
-    if (online.player) {
+    if (!ranked) {
+      this.showPostState('none'); // practice and Small small never post
+    } else if (online.player) {
       if (newBest) this.submit(true);
       else if (score > online.weekBest()) this.submit(false); // keeps this week's board right, quietly
       else this.showPostState('none');
@@ -172,6 +220,15 @@ export class Ui {
     } else {
       this.showPostState('none');
     }
+  }
+
+  // Amos's new cap on the graduation block (placeholder art, drawn in code).
+  drawGradCap(canvas) {
+    const ctx = canvas.getContext('2d');
+    const k = 2.6;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawCap(ctx, canvas.width / 2 - 6, canvas.height / 2 + 1, k);
   }
 
   hideGameOver() {
@@ -184,10 +241,11 @@ export class Ui {
   // Ignore "Fly again" for a moment, so a tap meant for the game doesn't land
   // on it as the card appears (the game has the same lock for taps elsewhere).
   lockButtons() {
-    const btn = $('#btn-again');
-    btn.disabled = true;
+    const btns = [$('#btn-again'), ...this.card.querySelectorAll('.offer button')];
+    for (const b of btns) b.disabled = true;
     clearTimeout(this.lockTimer);
-    this.lockTimer = setTimeout(() => { btn.disabled = false; }, 350);
+    const ms = CONFIG.GAME_FEEL ? CONFIG.FEEL.RESTART_LOCK_MS : 350;
+    this.lockTimer = setTimeout(() => { for (const b of btns) b.disabled = false; }, ms);
   }
 
   onCardClick(e) {
@@ -197,6 +255,15 @@ export class Ui {
     if (act === 'again') this.game.restart();
     else if (act === 'share') this.shareCard(btn.closest('.newbest') ? 'new_best' : 'game_over');
     else if (act === 'board') this.openBoard();
+    else if (act === 'learn-yes') {
+      this.game.acceptLearner();
+      $('.offer', this.card).hidden = true;
+      this.game.restart();
+    } else if (act === 'learn-no') {
+      this.game.declineLearner();
+      $('.offer', this.card).hidden = true;
+      this.fitCard();
+    }
   }
 
   // none | form | posting | posted | error
@@ -400,8 +467,9 @@ export class Ui {
       name: (online.player && online.player.name) || CONFIG.CARD_NO_NAME,
       score: this.score || 0,
       newBest: !!this.game.newBest,
+      label: this.label === CONFIG.LEARNER.LABEL ? this.label : '',
     };
-    const key = `${info.name}|${info.score}|${info.newBest}`;
+    const key = `${info.name}|${info.score}|${info.newBest}|${info.label}`;
     if (!this.shareImg || this.shareImg.key !== key) {
       const promise = makeCard(info);
       this.shareImg = { key, promise };

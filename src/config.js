@@ -207,6 +207,16 @@ export const CONFIG = {
     powerCut: null,
     thud: null,
     buzzLoop: null,         // a seamless looping mosquito recording replaces the synth buzz
+    // Phase 2.1 voice lines, to record. Until a file is set, only the text shows.
+    shakeBody: null,        // "Shake body!" (Small small's free knock)
+    graduated: null,        // "You don graduate!" (leaving Small small)
+    eNoCatchAm: null,       // "E no catch am!" (a paid dodge)
+    ogaDonTire: null,       // "Oga don tire" (not used yet: where it plays is still to decide)
+    // Phase 2.1 effects, synthesised until a file is set.
+    tick: null,             // soft tick on clearing a guided gap
+    chime: null,            // milestone every 10 Bites (GAME_FEEL)
+    chimeBig: null,         // the bigger chime at 50 and 100 Bites (GAME_FEEL)
+    rooster: null,          // the rooster at 100 Bites (GAME_FEEL)
   },
 
   // Mute button (top right)
@@ -224,7 +234,7 @@ export const CONFIG = {
   // --- Sharing (Phase 5) ---
   // Shared links always point here, wherever the game was played.
   SHARE_URL: 'https://amoskito.app/',
-  SHARE_TEXT: 'Amos Kito survived {n}. This mosquito no gree sleep. Beat my score!',
+  SHARE_TEXT: 'Amos Kito earned {n}. This mosquito no gree sleep. Beat my score!',
   TOAST_MS: 1600,
 
   // --- Title screen ---
@@ -266,10 +276,149 @@ export const CONFIG = {
     DELAY_S: 1.2,            // after the title screen appears
   },
 
+  // ===================================================================
+  // --- Phase 2.1 (docs/PHASE2_PLAN.md, README "Phase 2.1") ---
+  // Each feature has its own switch, all off. With every switch off (and
+  // FALL_GRAVITY_MULT at 1) the game plays exactly as before.
+  GUIDED_FLIGHT: false,     // guided first flight for new players, "How to fly" replays it
+  CRASH_TIPS: false,        // tips instead of the game over line while best < 3; guided opening replayed
+  SMALL_SMALL: false,       // the easier mode, offered to players who still struggle
+  GAME_FEEL: false,         // the "lessons from Chrome Dino" actions (see FEEL)
+  DODGE_REWARD: false,      // +2 Bites for a dodged swat (see DODGE_*)
+  FALL_GRAVITY_MULT: 1.0,   // gravity x this while Amos falls (not under GAME_FEEL). 1 = as today.
+                            //   Test before adopting: above 1, retune NOISE_DRAIN_PER_S and LEARNER.
+
+  // Rules version, bound into each run token so the server knows which score
+  // limit applies. 1: today's scoring. 2: with the dodge reward. Keep in step
+  // with RULES in worker/index.js.
+  rulesVersion() {
+    return this.DODGE_REWARD ? 2 : 1;
+  },
+
+  // Guided first flight (GUIDED_FLIGHT). Gravity, flap push and Amos's hitbox
+  // stay exactly as in the normal game.
+  GUIDED: {
+    SPEED_MULT: 0.75,        // gaps 1-3 at 75% of SCROLL_SPEED (120 px/s)...
+    GAP_MULT: 1.4,           // ...and 140% of GAP_SIZE (266 px)
+    MAX_SHIFT: 64,           // px, most a gap's centre moves from the last one (10% of the screen)
+    GUIDED_GAPS: 3,          // clearing this many finishes the lesson
+    EASE_UNTIL: 6,           // speed and gap ease back to normal over gaps 4-6;
+                             //   noise, NEPA, coil smoke and gusts switch on after gap 6
+    CLEAR_AIR_S: 2,          // empty room before the first pair comes on screen
+    FIRST_DROP: 64,          // gap 1's centre sits this far below where Amos starts
+    LEVEL_JITTER: 10,        // gap 2 is "almost level": within this many px of gap 1
+    CLIMB_MIN: 36,           // gap 3 sits 36-64 px higher, to practise climbing
+    ARC_S: 0.6,              // the first tap's short upward arc shows this long
+    TEXT_Y: 150,             // where the instructions sit
+    TEXT: {
+      takeoff: 'Tap make Amos fly.',
+      fall: 'Stop tapping make e come down.',
+      gap1: '1 Bite! You don start.',
+      gap2: 'Small taps. Give am space.',
+      gap3: 'You sabi fly!',
+      floor: 'Tap now!',      // the floor bounces him once before gap 1
+    },
+    TEXT_S: 2.2,             // each gap's line shows this long
+    SKIP: 'Skip intro',
+    REPLAY: 'How to fly',
+    LABEL: 'Practice',       // shown during guided and practice flights; never ranked
+  },
+  LESSON_KEY: 'amoskito.lesson', // 'done' or 'skipped' once the guided flight is over
+
+  // Crash tips (CRASH_TIPS): until the player's best reaches 3, the game over
+  // line is a tip matched to what killed Amos.
+  TIPS_UNTIL_BEST: 3,
+  TIPS: {
+    floor: 'Tap a little earlier.',
+    clothes: 'Wait small. Make Amos drop.',   // the upper clothes
+    bedpost: 'Tap just before the gap.',      // lower obstacles
+    coil: 'Tap just before the gap.',
+    swat: 'Comot from the red strip before the clap.',
+  },
+  // After this many crashes in a row at the same gap of the opening (gaps
+  // 1-3), the next round replays the guided opening with the guide line back.
+  REPLAY_AFTER_CRASHES: 2,
+
+  // Small small mode (SMALL_SMALL). Level 3 is the easiest; each level moves
+  // every number a third of the way back to normal. Gravity, flap push and
+  // max fall never change. The on/off rules (coil smoke, free knock) apply
+  // from FROM_LEVEL up.
+  LEARNER: {
+    LEVELS: 3,
+    EASY: {                  // level 3 (normal values in brackets)
+      SCROLL_SPEED: 120,     // (160)
+      GAP_SIZE: 266,         // (190)
+      PAIR_SPACING: 260,     // (220)
+      NEPA_MIN_BITES: 10,    // (NEPA_FIRST_MIN_BITES, 3): NEPA only after this many Bites in a round
+      GUST_MULT: 0.5,        // (1) gusts at half strength
+    },
+    SMOKE_HARMLESS_FROM: 2,  // coil smoke harmless at levels 2 and 3
+    FREE_KNOCK_FROM: 2,      // the first bump each round bounces Amos off at levels 2 and 3
+                             // At every level: no noise or swat, and no speed-up after 20 Bites.
+    OFFER_AFTER_ROUNDS: 3,   // offer it after the 3rd round...
+    OFFER_UNDER_BEST: 3,     // ...if the best is still under 3
+    ASK_AGAIN_SESSIONS: [2, 3], // after "I go manage", ask again in these sessions while best < 3
+    DOWN_AT: 8,              // a round of 8+ Bites moves one level towards normal
+    UP_UNDER: 2,             // three rounds in a row under 2 Bites...
+    UP_AFTER: 3,             // ...move one level back up
+    KNOCK_BLINK_S: 1.2,      // after the free knock Amos blinks and can't be hurt for this long
+    KNOCK_TEXT: 'Shake body!',
+    OFFER: 'This one dey hard? Make we do am small small.',
+    YES: 'Yes, make am easy',
+    NO: 'I go manage',
+    GRADUATED: 'You don graduate! Oga don dey wait.',
+    LABEL: 'Small small',
+    LEVEL_TEXT: 'Level {n} of 3',      // under the label; 3 = easiest
+    DOWN_TEXT: 'Well done! Next round go harder small.',
+    UP_TEXT: 'No wahala. Next round go easier.',
+  },
+  LEARNER_KEY: 'amoskito.learner', // { level, rounds, under, offered, declinedAt, asked, graduated }
+
+  // Game feel (GAME_FEEL): the lessons from Chrome Dino.
+  FEEL: {
+    RESTART_LOCK_MS: 750,    // Fly again ignores taps this long (the Dino's 750 ms; today 300/350)
+    CORNER_INSET: 4,         // px cut off each obstacle box's corners, so a graze slips past
+    SHIFT_SAFETY: 0.7,       // a gap's centre moves at most 70% of what Amos can climb or
+                             //   fall in the open space before it (from spacing, speed, gravity)
+    MAX_SAME_IN_ROW: 2,      // never more than 2 bedposts (or coils) in a row
+    FIRST_PAIR_X: 520,       // a short empty stretch before the first pair (today 420)
+    MILESTONE_EVERY: 10,     // a chime and a pulse on the score every 10 Bites...
+    BIG_MILESTONES: [50, 100], // ...and a bigger one at these
+    PULSE_S: 0.45,
+    TILT_UP: -0.32,          // rad, nose up just after a flap...
+    TILT_DOWN: 0.45,         // ...and nose down at full fall speed (visual only)
+    TILT_RATE: 10,           // how quickly the tilt follows
+    DAWN_AT: 100,            // the window sky lightens from midnight to dawn by this score
+    WINDOW: { x: 70, y: 150, w: 115, h: 135 }, // box round the window glass in the room art (only its night-blue pixels turn to dawn)
+    ROOSTER_TEXT: 'Morning don reach!',
+  },
+
+  // Dodge reward (DODGE_REWARD). Paid at the end of the full clap, if Amos is
+  // alive; never for a debug swat (W key).
+  DODGE_REWARD_BITES: 2,
+  DODGE_REWARD_MAX: 2,       // paid dodges per round
+  DODGE_MIN_GAPS: 3,         // gaps cleared between paid dodges
+  DODGE_TEXT: 'Oga miss!',   // "+2 · Oga miss!"; later dodges show it without Bites
+  DODGE_VOICE_TEXT: 'E no catch am!',
+  POPUP_S: 1.4,              // short lines beside the score ("+2 · Oga miss!", "Shake body!")
+
   // --- Storage ---
   BEST_KEY: 'amoskito.best',
   VETERAN_KEY: 'amoskito.scored5',  // set once a round reaches NOTICE_UNTIL_BITES
   FAN_HINT_KEY: 'amoskito.fanHint', // set once the fan hint has shown
   NOISE_HINT_KEY: 'amoskito.noiseHint', // set once the "Easy!" hint has shown
   MUTE_KEY: 'amoskito.muted',
+  ROUNDS_KEY: 'amoskito.rounds',   // rounds played on this phone (any mode)
+  CAP_KEY: 'amoskito.cap',         // '1' once the graduation cap is unlocked
 };
+
+// Testing only: with localStorage "amoskito.testHook" set to "1", the JSON in
+// "amoskito.testFlags" overrides these settings (e.g. {"DODGE_REWARD": true}),
+// and main.js puts the game on window. Real players never set these.
+try {
+  if (localStorage.getItem('amoskito.testHook') === '1') {
+    Object.assign(CONFIG, JSON.parse(localStorage.getItem('amoskito.testFlags') || '{}'));
+  }
+} catch (e) {
+  // no storage: no overrides
+}

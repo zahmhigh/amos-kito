@@ -46,6 +46,8 @@
 
     <!-- Title screen: this week's top player, under the best score. Opens the leaderboard. -->
     <button id="title-top" class="title-top" data-ui hidden></button>
+    <button id="skip-intro" class="title-link" data-ui hidden></button>
+    <button id="how-to-fly" class="title-link" data-ui hidden></button>
 
     <!-- Title screen: "add to home screen" note, a paper like the wall notice (src/home.js).
          Its words are in CONFIG.HOME_PROMPT. -->
@@ -72,14 +74,28 @@
       <section class="cal" data-ui aria-live="polite">
         <div class="cal-head"><span class="ring"></span><span class="ring"></span></div>
         <div class="cal-body">
+          <p class="tag" hidden></p>
           <h2 class="headline">You no see road?!</h2>
           <p class="line"></p>
+          <div class="grad" hidden>
+            <canvas class="grad-cap" width="96" height="60" aria-hidden="true"></canvas>
+            <p class="grad-text"></p>
+          </div>
           <div class="newbest" hidden>
             <p class="nb-text">New best! <br><b class="nb-num">0</b> <span class="nb-unit">Bites</span></p>
             <button class="btn gold" data-act="share">Share score</button>
           </div>
           <div class="score"><span class="num">0</span><span class="unit">Bites</span></div>
+          <p class="breakdown" hidden></p>
           <p class="best"></p>
+          <p class="learner-note" hidden></p>
+          <div class="offer" hidden>
+            <p class="offer-text"></p>
+            <div class="row">
+              <button class="btn gold offer-yes" data-act="learn-yes"></button>
+              <button class="btn secondary offer-no" data-act="learn-no"></button>
+            </div>
+          </div>
           <div id="post" class="post" data-state="none">
             <form id="post-form" class="when-form" autocomplete="off">
               <label for="post-name">Put your name on the leaderboard</label>

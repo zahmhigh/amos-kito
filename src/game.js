@@ -3,12 +3,15 @@
 import { CONFIG } from './config.js';
 import { Mosquito } from './mosquito.js';
 import { Obstacles } from './obstacles.js';
+import { makeCourse } from './course.js';
+import { Learner } from './learner.js';
+import { Guide } from './guide.js';
 import { Nepa } from './nepa.js';
 import { Noise } from './noise.js';
 import { audio } from './audio.js';
 import { online } from './online.js';
 import { track, sessions } from './track.js';
-import { ASSETS, drawAsset, drawThumb, boxesOverlap, hasImage } from './sprites.js';
+import { ASSETS, drawAsset, drawThumb, boxesOverlap, hasImage, resolvePart } from './sprites.js';
 
 const W = CONFIG.WIDTH;
 const H = CONFIG.HEIGHT;
@@ -30,12 +33,75 @@ function loadFlag(key) {
   }
 }
 
-function saveFlag(key) {
+function saveFlag(key, value = '1') {
   try {
-    localStorage.setItem(key, '1');
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
   } catch (e) {
     // Storage blocked: remembered for this visit only.
   }
+}
+
+function loadText(key) {
+  try {
+    return localStorage.getItem(key) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function loadInt(key) {
+  const v = parseInt(loadText(key), 10);
+  return Number.isFinite(v) ? v : 0;
+}
+
+// The dawn sky for the window (GAME_FEEL), made once: a sunrise gradient
+// kept only on the room art's night-blue glass, so the curtains and the
+// window bars stay in front of it.
+function makeDawnSky() {
+  const r = CONFIG.FEEL.WINDOW;
+  const k = 2;
+  const c = document.createElement('canvas');
+  c.width = r.w * k;
+  c.height = r.h * k;
+  const g = c.getContext('2d');
+  g.scale(k, k);
+  g.translate(-r.x, -r.y);
+  drawAsset(g, 'bg_room', { x: 0, y: 0, w: W, h: H });
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  try {
+    const d = g.getImageData(0, 0, c.width, c.height);
+    const p = d.data;
+    for (let i = 0; i < p.length; i += 4) {
+      const glass = p[i + 2] > p[i] + 18 && p[i + 2] >= p[i + 1] && p[i] < 90; // dark navy
+      p[i + 3] = glass ? 255 : 0;
+    }
+    g.putImageData(d, 0, 0);
+  } catch (e) {
+    g.fillRect(0, 0, c.width, c.height); // no pixel access: the whole box
+  }
+  g.globalCompositeOperation = 'source-in';
+  const sky = g.createLinearGradient(0, 0, 0, c.height);
+  sky.addColorStop(0, '#3a4f8a');
+  sky.addColorStop(0.45, '#d9779a');
+  sky.addColorStop(0.8, '#ffb36b');
+  sky.addColorStop(1, '#ffe29a');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, c.width, c.height);
+  // The sun just peeping over the sill.
+  g.fillStyle = '#fff2b8';
+  g.beginPath();
+  g.arc(c.width * 0.55, c.height * 0.97, c.width * 0.17, Math.PI, 0);
+  g.fill();
+  return c;
+}
+
+// Obstacle boxes with their corners cut off by c px (GAME_FEEL): a graze on a
+// corner slips past. Two overlapping rects make the cross-shaped box.
+function overlapsInset(a, b, c) {
+  if (c <= 0 || b.w <= 2 * c || b.h <= 2 * c) return boxesOverlap(a, b);
+  return boxesOverlap(a, { x: b.x + c, y: b.y, w: b.w - 2 * c, h: b.h })
+    || boxesOverlap(a, { x: b.x, y: b.y + c, w: b.w, h: b.h - 2 * c });
 }
 
 const HANDWRITING = '"Marker Felt", "Segoe Print", "Chalkboard SE", casual, "Comic Sans MS", cursive';
@@ -52,8 +118,16 @@ const RESTART_BTN = { x: W / 2 - 90, y: 494, w: 180, h: 56 };
 const SHARE_BTN = { x: W / 2 - 90, y: 558, w: 180, h: 44 };
 
 export function shareMessage(score) {
-  const n = `${score} obstacle${score === 1 ? '' : 's'}`;
+  const n = `${score} Bite${score === 1 ? '' : 's'}`;
   return CONFIG.SHARE_TEXT.replace('{n}', n);
+}
+
+// "18 gaps + 3 NEPA + 2 dodge = 23 Bites" (DODGE_REWARD's score breakdown).
+export function breakdownText({ gaps, nepa, dodge, score }) {
+  const parts = [`${gaps} ${gaps === 1 ? 'gap' : 'gaps'}`];
+  if (nepa) parts.push(`${nepa} NEPA`);
+  if (dodge) parts.push(`${dodge} dodge`);
+  return `${parts.join(' + ')} = ${score} ${score === 1 ? 'Bite' : 'Bites'}`;
 }
 
 // Copy text without the async Clipboard API (older browsers, non-HTTPS).
@@ -79,11 +153,20 @@ function inRect(x, y, r) {
 }
 
 export class Game {
-  constructor() {
+  // recording: ?record=1 (promo clips). Always the normal game, never a best.
+  constructor({ recording = false } = {}) {
+    this.recording = recording;
     this.mosquito = new Mosquito();
     this.obstacles = new Obstacles();
     this.nepa = new Nepa();
     this.noise = new Noise();
+    this.guide = new Guide();
+    this.learner = new Learner();
+    this.rounds = loadInt(CONFIG.ROUNDS_KEY);     // rounds played on this phone
+    this.lesson = loadText(CONFIG.LESSON_KEY);    // '', 'done' or 'skipped'
+    this.mosquito.cap = !!CONFIG.SMALL_SMALL && loadFlag(CONFIG.CAP_KEY);
+    this.forceMode = null;     // the next round's mode, when chosen ('guided' from How to fly, 'practice')
+    this.openingCrashes = { gaps: -1, n: 0 }; // CRASH_TIPS: crashes in a row at one gap of the opening
     this.best = loadBest();
     // New players see the notice sheet on the title screen; anyone who has
     // scored NOTICE_UNTIL_BITES in a round (or has a best that high) doesn't.
@@ -102,10 +185,28 @@ export class Game {
   }
 
   resetRound() {
+    this.roundMode = this.nextMode();
+    this.course = makeCourse(this.roundMode, this.learner.level);
     this.mosquito.reset();
-    this.obstacles.reset();
+    this.obstacles.reset(this.course);
     this.nepa.reset();
     this.noise.reset();
+    this.guide.reset(this.roundMode);
+    this.applyCourse();
+    this.debugRound = false;   // D, N or W used: never a best or a posted score
+    this.nepaBites = 0;        // the score's parts, for the breakdown
+    this.dodgeBites = 0;
+    this.dodgesPaid = 0;
+    this.lastPaidGaps = -Infinity;
+    this.knockUsed = false;    // Small small's free knock, once a round
+    this.pulseT = 0;           // GAME_FEEL milestone pulse on the score
+    this.pulseBig = false;
+    this.popups = [];          // short lines under the score ("+2 · Oga miss!")
+    this.roosterDone = false;
+    this.dawnT = 0;            // 0..1: the window's dawn, from 100 Bites (GAME_FEEL)
+    this.tip = '';             // CRASH_TIPS: the game over card's tip
+    this.learnerMove = null;   // 'down' | 'up' | 'graduated' after a Small small round
+    this.offer = false;        // the Small small offer is on the game over card
     this.score = 0;
     this.newBest = false;
     this.deathT = 0;
@@ -120,18 +221,80 @@ export class Game {
     this.run = null; // promise of this round's server id, for the leaderboard
   }
 
+  // Which mode the next round is played in.
+  nextMode() {
+    if (this.recording) return 'classic';
+    if (this.forceMode) return this.forceMode;
+    if (this.lessonPending()) return 'guided';
+    if (this.learner.on) return 'learner';
+    return 'classic';
+  }
+
+  // A new player who hasn't finished or skipped the guided first flight.
+  lessonPending() {
+    return !!CONFIG.GUIDED_FLIGHT && !this.recording && !this.lesson && this.best === 0;
+  }
+
+  // The intro is waiting on the title screen: keep it to Tap to fly, the
+  // trophy, mute and Skip intro.
+  introOnTitle() {
+    return this.state === 'title' && this.roundMode === 'guided';
+  }
+
+  // Skip intro (title screen): the lesson counts as over, and this round is normal.
+  skipIntro() {
+    if (this.state !== 'title' || this.roundMode !== 'guided') return;
+    if (this.forceMode === 'guided') {
+      this.forceMode = null; // just backing out of How to fly
+    } else {
+      this.lesson = 'skipped';
+      saveFlag(CONFIG.LESSON_KEY, 'skipped');
+      track('tutorial_step', 1, 'skipped');
+    }
+    this.resetRound();
+  }
+
+  // How to fly (title screen): the next flight is the guided one again.
+  replayIntro() {
+    if (this.state !== 'title' || !CONFIG.GUIDED_FLIGHT) return;
+    this.forceMode = 'guided';
+    this.resetRound();
+  }
+
+  // Switch the round's noise, NEPA and gusts on or off, as the course says
+  // for the gaps cleared so far.
+  applyCourse() {
+    const passed = this.obstacles.passedCount;
+    this.noise.enabled = this.course.noiseOn(passed);
+    this.nepa.enabled = this.course.nepaOn(passed);
+    this.nepa.minBites = this.course.nepaMinBites();
+    this.nepa.gustMult = this.course.gustMult();
+  }
+
+  // Whether this round can set a best and post a score: the normal game only,
+  // never guided, Small small, practice, recording or debug rounds.
+  ranked() {
+    return this.roundMode === 'classic' && !this.debugRound && !this.recording;
+  }
+
   // Start the round: the first flap after the title or "tap to fly" screen.
   startPlaying() {
     this.state = 'playing';
-    if (this.ui) this.run = online.startRun();
+    this.forceMode = null;
+    if (this.debug) this.debugRound = true;
+    if (this.ui && this.ranked()) this.run = online.startRun({ mode: this.roundMode, rules: CONFIG.rulesVersion() });
     track('round_start', undefined, undefined, { mode: this.mode(), first: sessions.first });
     this.flap();
+  }
+
+  restartLockMs() {
+    return CONFIG.GAME_FEEL ? CONFIG.FEEL.RESTART_LOCK_MS : CONFIG.RESTART_LOCK_MS;
   }
 
   // Back to "tap to fly" for a new round, from the game over screen.
   restart() {
     if (this.state !== 'gameover') return;
-    if (performance.now() - this.gameOverAt < CONFIG.RESTART_LOCK_MS) return;
+    if (performance.now() - this.gameOverAt < this.restartLockMs()) return;
     audio.stopVoices(); // don't let a voice line run into the new round
     if (this.ui) this.ui.hideGameOver();
     this.resetRound();
@@ -226,6 +389,7 @@ export class Game {
 
   flap() {
     this.mosquito.flap();
+    this.guide.onFlap(this.mosquito);
     audio.flap();
     this.noise.flap(this.mosquito.x, this.mosquito.y); // every flap wakes Oga a little
   }
@@ -243,17 +407,21 @@ export class Game {
 
   toggleDebug() {
     this.debug = !this.debug;
+    if (this.debug && this.state === 'playing') this.debugRound = true;
   }
 
   // Debug (N key): start the NEPA event now.
   debugNepa() {
-    if (this.state === 'playing') this.nepa.trigger();
+    if (this.state !== 'playing') return;
+    this.debugRound = true;
+    this.nepa.trigger();
   }
 
   // Debug (W key): the sleeper swats now, at Amos's height.
   debugSwat() {
     if (this.state !== 'playing' || !this.noise.on || this.noise.swat) return;
-    this.noise.startSwat(this.mosquito.y);
+    this.debugRound = true; // a debug key: this round sets no best and posts no score
+    this.noise.startSwat(this.mosquito.y, true);
     audio.play('whoosh');
     track('swat_warning');
   }
@@ -282,15 +450,24 @@ export class Game {
         break;
 
       case 'playing': {
+        const before = this.score;
         const bonus = this.nepa.update(dt, this.score); // +3 when the light cuts
         m.update(dt, this.nepa.gust()); // gusts move position, not flap speed
         this.obstacles.setBites(this.score); // difficulty ramp
         const passed = this.obstacles.update(dt, m.hitbox.x);
         this.score += passed + bonus;
-        this.updateNoise(dt);
+        this.nepaBites += bonus;
+        if (passed) this.onPassed();
+        this.guide.update(dt, this.obstacles);
+        const ev = this.updateNoise(dt);
         this.noteFirsts();
         const hit = this.checkHit();
-        if (hit) this.startDeath(hit);
+        if (hit && !this.forgive(hit)) {
+          this.startDeath(hit);
+          break;
+        }
+        if (ev.ended && !ev.debug) this.payDodge();
+        this.noteMilestones(before);
         break;
       }
 
@@ -301,6 +478,13 @@ export class Game {
       default:
         break; // paused, gameover: frozen
     }
+
+    this.pulseT = Math.max(0, this.pulseT - dt);
+    for (const p of this.popups) p.t -= dt;
+    this.popups = this.popups.filter((p) => p.t > 0);
+    // GAME_FEEL: from 100 Bites the window fades to dawn over 3 s (and stays
+    // until the next round).
+    if (CONFIG.GAME_FEEL && this.score >= CONFIG.FEEL.DAWN_AT) this.dawnT = Math.min(1, this.dawnT + dt / 3);
 
     // Continuous sounds follow the game state.
     const alive = this.state === 'title' || this.state === 'ready' || this.state === 'playing';
@@ -326,6 +510,103 @@ export class Game {
       this.shake(CONFIG.SWAT_SHAKE_PX, CONFIG.SWAT_SHAKE_S);
     }
     if (ev.ended) track('swat_dodged'); // the clap closed without him in it
+    return ev;
+  }
+
+  // Pairs cleared this step: the guided flight's moments, and what the course
+  // switches on as the gaps go by.
+  onPassed() {
+    const count = this.obstacles.passedCount;
+    if (this.roundMode === 'guided' && this.guide.onGap(count)) {
+      audio.play('tick');
+      if (!this.lesson) track('tutorial_step', count, 'done');
+      if (count === CONFIG.GUIDED.GUIDED_GAPS && !this.lesson) {
+        this.lesson = 'done';
+        saveFlag(CONFIG.LESSON_KEY, 'done');
+      }
+    }
+    this.applyCourse();
+  }
+
+  // A hit that doesn't end the round. Returns true if forgiven:
+  //   - blinking after Small small's free knock: nothing hurts but the floor,
+  //     which bounces him;
+  //   - a guided flight's first floor touch, before gap 1: one bounce, "Tap now!";
+  //   - Small small's free knock (levels 2 and 3), once a round.
+  forgive(hit) {
+    const m = this.mosquito;
+    if (m.blink > 0) {
+      if (hit === 'floor') this.bounceUp();
+      return true;
+    }
+    if (hit === 'floor' && !this.guide.floorBounced && this.course.floorBounce(this.obstacles.passedCount)) {
+      this.guide.floorBounced = true;
+      this.bounceUp();
+      this.popup(CONFIG.GUIDED.TEXT.floor, '#ffe08a');
+      return true;
+    }
+    if (hit !== 'swat' && !this.knockUsed && this.course.freeKnock()) {
+      this.knockUsed = true;
+      m.blink = CONFIG.LEARNER.KNOCK_BLINK_S;
+      // Off the top line: knocked down; anything else: bounced up.
+      if (this.hitTop) m.vy = -CONFIG.FLAP_PUSH * 0.5;
+      else this.bounceUp();
+      this.shake(CONFIG.SHAKE_PX * 0.5, CONFIG.SHAKE_S * 0.6);
+      audio.play('thud');
+      audio.play('shakeBody', 0.1);
+      this.popup(CONFIG.LEARNER.KNOCK_TEXT, '#ffe08a');
+      return true;
+    }
+    return false;
+  }
+
+  bounceUp() {
+    const m = this.mosquito;
+    const hb = m.hitbox;
+    m.y -= Math.max(0, hb.y + hb.h - CONFIG.FLOOR_Y + 1); // off the floor
+    m.vy = CONFIG.FLAP_PUSH;
+  }
+
+  // A short line under the score for POPUP_S seconds.
+  popup(text, color = '#fff', sub = '') {
+    this.popups.push({ text, color, sub, t: CONFIG.POPUP_S });
+  }
+
+  // DODGE_REWARD: the swat's full clap closed without Amos in it (never the W
+  // key's). +2 Bites, at most twice a round, at least 3 gaps apart.
+  payDodge() {
+    if (!CONFIG.DODGE_REWARD) return;
+    const gaps = this.obstacles.passedCount;
+    const paid = this.dodgesPaid < CONFIG.DODGE_REWARD_MAX && gaps - this.lastPaidGaps >= CONFIG.DODGE_MIN_GAPS;
+    if (!paid) {
+      this.popup(CONFIG.DODGE_TEXT, '#ffb02e');
+      return;
+    }
+    const first = this.dodgesPaid === 0;
+    this.dodgesPaid += 1;
+    this.lastPaidGaps = gaps;
+    this.score += CONFIG.DODGE_REWARD_BITES;
+    this.dodgeBites += CONFIG.DODGE_REWARD_BITES;
+    this.popup(`+${CONFIG.DODGE_REWARD_BITES} · ${CONFIG.DODGE_TEXT}`, '#ffd23f', first ? CONFIG.DODGE_VOICE_TEXT : '');
+    if (first) audio.play('eNoCatchAm');
+    track('dodge_reward', this.dodgesPaid);
+  }
+
+  // GAME_FEEL: a chime and a pulse on the score every 10 Bites, bigger at 50
+  // and 100; at 100 the window turns to dawn and the rooster crows.
+  noteMilestones(before) {
+    if (!CONFIG.GAME_FEEL) return;
+    const F = CONFIG.FEEL;
+    if (Math.floor(this.score / F.MILESTONE_EVERY) <= Math.floor(before / F.MILESTONE_EVERY)) return;
+    const big = F.BIG_MILESTONES.some((b) => before < b && this.score >= b);
+    this.pulseT = F.PULSE_S;
+    this.pulseBig = big;
+    audio.play(big ? 'chimeBig' : 'chime');
+    if (!this.roosterDone && this.score >= F.DAWN_AT) {
+      this.roosterDone = true;
+      audio.play('rooster', 0.3);
+      this.popup(F.ROOSTER_TEXT, '#ffd9a0');
+    }
   }
 
   // Awake while NEPA's fan blows, or when the buzzing has him at "Who dey there?!".
@@ -378,12 +659,17 @@ export class Game {
   checkHit() {
     const m = this.mosquito;
     this.hitSmoke = false;
+    this.hitTop = false;
     if (m.touchingFloor()) return 'floor';
     const hb = m.hitbox;
     if (this.noise.clapping() && boxesOverlap(hb, this.noise.band())) return 'swat';
+    const smokeDeadly = this.course.smokeDeadly(this.obstacles.passedCount);
+    const inset = CONFIG.GAME_FEEL ? CONFIG.FEEL.CORNER_INSET : 0;
     for (const b of this.obstacles.hitboxes()) {
-      if (boxesOverlap(hb, b)) {
+      if (b.smoke && !smokeDeadly) continue; // harmless smoke: Small small 2-3, a guided opening
+      if (overlapsInset(hb, b, inset)) {
         this.hitSmoke = !!b.smoke;
+        this.hitTop = !!b.top;
         return b.key;
       }
     }
@@ -444,10 +730,15 @@ export class Game {
     this.state = 'gameover';
     this.gameOverAt = performance.now();
     this.pickGameOverLine(this.crashCause, this.crashLit);
-    if (this.score > this.best) {
+    const ranked = this.ranked();
+    if (ranked && this.score > this.best) {
       this.best = this.score;
       this.newBest = true;
       saveBest(this.best);
+    }
+    if (!this.recording) {
+      this.rounds += 1;
+      saveFlag(CONFIG.ROUNDS_KEY, String(this.rounds));
     }
     track('round_end', this.score, undefined, {
       mode: this.mode(),
@@ -458,21 +749,110 @@ export class Game {
     if (this.noise.on) track('meter_peak', this.noise.peak);
     if (this.crashCause === 'swat') track('swat_death', this.score);
     if (this.newBest) track('new_best', this.score);
+    this.noteTips();
+    this.noteLearner();
     if (this.ui) {
       this.ui.showGameOver({
         score: this.score,
         best: this.best,
         newBest: this.newBest,
-        line: this.gameOverLine,
+        line: this.tip || this.gameOverLine,
+        tip: !!this.tip,
         headline: this.headline(),
-        run: this.run || Promise.resolve(null),
+        run: ranked ? (this.run || Promise.resolve(null)) : null,
+        ranked,
+        label: this.modeLabel(),
+        breakdown: this.breakdown(),
+        offer: this.offer,
+        learnerMove: this.learnerMove,
+        level: this.learner.level,
       });
     }
   }
 
-  // The round's mode, for the usage counters. Only 'classic' exists so far.
+  // CRASH_TIPS, while the best is under 3: a tip for what he hit in place of
+  // the game over line; and after two crashes in a row at the same gap of the
+  // opening, the next round replays it with the guide line ('practice').
+  noteTips() {
+    this.tip = '';
+    if (!CONFIG.CRASH_TIPS || this.recording || this.best >= CONFIG.TIPS_UNTIL_BEST) return;
+    if (this.roundMode === 'learner') return; // Small small has its own lines
+    this.tip = CONFIG.TIPS[this.crashCause] || '';
+    const gaps = this.obstacles.passedCount;
+    const c = this.openingCrashes;
+    if (this.roundMode !== 'classic' || gaps >= CONFIG.GUIDED.GUIDED_GAPS) {
+      c.gaps = -1;
+      c.n = 0;
+      return;
+    }
+    c.n = c.gaps === gaps ? c.n + 1 : 1;
+    c.gaps = gaps;
+    if (c.n >= CONFIG.REPLAY_AFTER_CRASHES) {
+      this.forceMode = 'practice';
+      c.gaps = -1;
+      c.n = 0;
+    }
+  }
+
+  // SMALL_SMALL: move between levels after a Small small round, or offer it.
+  noteLearner() {
+    this.learnerMove = null;
+    this.offer = false;
+    if (!CONFIG.SMALL_SMALL || this.recording) return;
+    if (this.roundMode === 'learner') {
+      this.learnerMove = this.learner.afterRound(this.score);
+      if (this.learnerMove === 'graduated') {
+        track('learner_graduated', this.rounds, 'auto');
+        saveFlag(CONFIG.CAP_KEY);
+        this.mosquito.cap = true;
+        // The normal game has the noise meter Small small never had: show its hint again.
+        this.noiseHintSeen = false;
+        saveFlag(CONFIG.NOISE_HINT_KEY, null);
+        audio.play('graduated', 0.4);
+      }
+      return;
+    }
+    // Offered after the normal game or its practice replay, never mid-lesson.
+    if (this.roundMode !== 'classic' && this.roundMode !== 'practice') return;
+    const session = sessions.count;
+    if (this.learner.shouldOffer({ rounds: this.rounds, best: this.best, session })) {
+      this.offer = true;
+      this.learner.noteOffered(session);
+    }
+  }
+
+  // "Yes, make am easy" on the game over card: the next round is Small small.
+  acceptLearner() {
+    if (!this.offer) return;
+    this.offer = false;
+    this.forceMode = null; // Small small replaces a pending practice replay
+    this.learner.accept();
+    track('learner_on', this.rounds, 'auto');
+  }
+
+  // "I go manage".
+  declineLearner() {
+    if (!this.offer) return;
+    this.offer = false;
+    this.learner.decline(sessions.count);
+  }
+
+  // "18 gaps + 3 NEPA + 2 dodge = 23 Bites" (DODGE_REWARD), when there are bonuses.
+  breakdown() {
+    if (!CONFIG.DODGE_REWARD || (!this.nepaBites && !this.dodgeBites)) return '';
+    return breakdownText({ gaps: this.obstacles.passedCount, nepa: this.nepaBites, dodge: this.dodgeBites, score: this.score });
+  }
+
+  // The tag shown on unranked modes ('' for the normal game).
+  modeLabel() {
+    if (this.roundMode === 'guided' || this.roundMode === 'practice') return CONFIG.GUIDED.LABEL;
+    if (this.roundMode === 'learner') return CONFIG.LEARNER.LABEL;
+    return '';
+  }
+
+  // The round's mode, for the usage counters.
   mode() {
-    return 'classic';
+    return this.roundMode;
   }
 
   headline() {
@@ -494,12 +874,17 @@ export class Game {
       ctx.translate(-W / 2, -H / 2);
     }
     this.drawRoom(ctx);
-    if (this.state === 'title' && !this.veteran && !(this.ui && this.ui.homeOpen())) this.drawNotice(ctx); // on the wall, behind Amos
+    // The notice sheet: new players on the title screen, but not while the
+    // guided first flight waits (its own words teach the same things).
+    if (this.state === 'title' && !this.veteran && !this.introOnTitle() && !(this.ui && this.ui.homeOpen())) this.drawNotice(ctx); // on the wall, behind Amos
     if (this.noise.on && this.state !== 'title' && this.state !== 'gameover') {
       this.noise.drawBubble(ctx, this.time); // over the sleeper, behind the obstacles
     }
     this.nepa.drawWind(ctx); // behind the obstacles, so it never hides them
     this.obstacles.draw(ctx, { lit: this.nepa.isLit(), sway: this.nepa.clothesSway() });
+    if (this.state === 'playing' || this.state === 'ready' || this.state === 'paused') {
+      this.guide.drawWorld(ctx, { obstacles: this.obstacles, mosquito: this.mosquito, course: this.course });
+    }
 
     if (this.state !== 'gameover') {
       const flashS = CONFIG.DEATH_FLASH_MS / 1000;
@@ -520,10 +905,10 @@ export class Game {
 
     switch (this.state) {
       case 'title': this.drawTitle(ctx); break;
-      case 'ready': this.drawScore(ctx); this.drawHint(ctx, 'Tap to fly'); break;
+      case 'ready': this.drawScore(ctx); this.drawModeTag(ctx); this.drawHint(ctx, 'Tap to fly'); break;
       case 'playing':
-      case 'dying': this.drawScore(ctx); this.drawNepaHud(ctx); break;
-      case 'paused': this.drawScore(ctx); this.drawNepaHud(ctx); this.drawPaused(ctx); break;
+      case 'dying': this.drawScore(ctx); this.drawModeTag(ctx); this.drawNepaHud(ctx); this.drawGuideText(ctx); this.drawPopups(ctx); break;
+      case 'paused': this.drawScore(ctx); this.drawModeTag(ctx); this.drawNepaHud(ctx); this.drawPaused(ctx); break;
       case 'gameover': this.drawGameOver(ctx); break;
       default: break;
     }
@@ -608,6 +993,18 @@ export class Game {
 
     this.nepa.drawUnlitBulb(ctx);
     this.nepa.drawDarkness(ctx);
+    if (this.dawnT > 0) this.drawDawn(ctx);
+  }
+
+  // GAME_FEEL, 100 Bites: the window glass turns to a dawn sky. Over the
+  // darkness, so it shows even with the light off.
+  drawDawn(ctx) {
+    if (!this.dawnSky) this.dawnSky = makeDawnSky();
+    const r = CONFIG.FEEL.WINDOW;
+    ctx.save();
+    ctx.globalAlpha = this.dawnT;
+    ctx.drawImage(this.dawnSky, r.x, r.y, r.w, r.h);
+    ctx.restore();
   }
 
   drawText(ctx, text, x, y, size, color = '#fff', align = 'center') {
@@ -624,6 +1021,7 @@ export class Game {
 
   drawNepaHud(ctx) {
     this.nepa.drawHud(ctx, (text, x, y, size, color) => this.drawText(ctx, text, x, y, size, color));
+    if (this.guide.current()) return; // the guided flight's words have the screen to themselves
     if (this.fanHintT > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, this.fanHintT / 0.3, (CONFIG.FAN_HINT_S - this.fanHintT) / 0.2);
@@ -640,7 +1038,72 @@ export class Game {
   }
 
   drawScore(ctx) {
+    if (this.pulseT > 0) {
+      // GAME_FEEL milestone: the score swells and flashes gold, then settles.
+      const p = this.pulseT / CONFIG.FEEL.PULSE_S;
+      const s = 1 + (this.pulseBig ? 0.35 : 0.2) * Math.sin(p * Math.PI);
+      ctx.save();
+      ctx.translate(W / 2, 48);
+      ctx.scale(s, s);
+      this.drawText(ctx, `Bites: ${this.score}`, 0, 0, 30, p > 0.3 ? '#ffd23f' : '#fff');
+      ctx.restore();
+      return;
+    }
     this.drawText(ctx, `Bites: ${this.score}`, W / 2, 48, 30);
+  }
+
+  // "Practice" or "Small small" (with its level), top left, on unranked modes.
+  drawModeTag(ctx) {
+    const label = this.modeLabel();
+    if (!label) return;
+    ctx.save();
+    ctx.font = '800 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const w = ctx.measureText(label).width + 18;
+    ctx.fillStyle = this.roundMode === 'learner' ? 'rgba(46,160,90,0.85)' : 'rgba(40,110,190,0.85)';
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(10, 12, w, 24, 12) : ctx.rect(10, 12, w, 24);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 19, 24.5);
+    if (this.roundMode === 'learner') {
+      ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = '#d8f5e0';
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = 3;
+      const lv = CONFIG.LEARNER.LEVEL_TEXT.replace('{n}', this.learner.level);
+      ctx.strokeText(lv, 14, 46);
+      ctx.fillText(lv, 14, 46);
+    }
+    ctx.restore();
+  }
+
+  // The guided flight's instruction for this moment.
+  drawGuideText(ctx) {
+    if (this.state !== 'playing') return;
+    const text = this.guide.current();
+    if (!text) return;
+    const fading = this.guide.moment.startsWith('gap');
+    const a = fading ? Math.min(1, this.guide.textT / 0.3, (CONFIG.GUIDED.TEXT_S - this.guide.textT) / 0.15) : 1;
+    ctx.save();
+    ctx.globalAlpha = a;
+    this.drawText(ctx, text, W / 2, CONFIG.GUIDED.TEXT_Y, 22, '#ffe08a');
+    ctx.restore();
+  }
+
+  // Short lines under the score: "+2 · Oga miss!", "Shake body!", "Tap now!".
+  drawPopups(ctx) {
+    let y = 86;
+    for (const p of this.popups) {
+      const age = CONFIG.POPUP_S - p.t;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, p.t / 0.3, age / 0.1);
+      this.drawText(ctx, p.text, W / 2, y - Math.min(8, age * 12), 22, p.color);
+      if (p.sub) this.drawText(ctx, p.sub, W / 2, y + 24 - Math.min(8, age * 12), 16, '#ffe7c2');
+      ctx.restore();
+      y += p.sub ? 52 : 30;
+    }
   }
 
   drawHint(ctx, text, y = 420) {
@@ -760,7 +1223,7 @@ export class Game {
     this.drawText(ctx, `Best: ${this.best}`, W / 2, 418, 22, '#cfd8e3');
     if (this.newBest) this.drawText(ctx, 'New best!', W / 2, 456, 20, '#ffd23f');
 
-    const ready = performance.now() - this.gameOverAt >= CONFIG.RESTART_LOCK_MS;
+    const ready = performance.now() - this.gameOverAt >= this.restartLockMs();
     const b = RESTART_BTN;
     ctx.globalAlpha = ready ? 1 : 0.5;
     ctx.fillStyle = '#ffd23f';
@@ -800,13 +1263,40 @@ export class Game {
 
   drawHitboxes(ctx) {
     ctx.lineWidth = 1;
-    ctx.strokeStyle = '#ff2d55';
-    for (const b of this.obstacles.hitboxes()) ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+    const smokeDeadly = this.course.smokeDeadly(this.obstacles.passedCount);
+    const inset = CONFIG.GAME_FEEL ? CONFIG.FEEL.CORNER_INSET : 0;
+    for (const b of this.obstacles.hitboxes()) {
+      ctx.save();
+      ctx.strokeStyle = '#ff2d55';
+      if (b.smoke && !smokeDeadly) ctx.setLineDash([3, 3]); // harmless smoke: dashed
+      if (inset > 0 && b.w > 2 * inset && b.h > 2 * inset) {
+        // Corners cut off (GAME_FEEL): the shape actually tested.
+        const x0 = b.x + 0.5, y0 = b.y + 0.5, x1 = b.x + b.w - 0.5, y1 = b.y + b.h - 0.5, c = inset;
+        ctx.beginPath();
+        ctx.moveTo(x0 + c, y0); ctx.lineTo(x1 - c, y0); ctx.lineTo(x1, y0 + c); ctx.lineTo(x1, y1 - c);
+        ctx.lineTo(x1 - c, y1); ctx.lineTo(x0 + c, y1); ctx.lineTo(x0, y1 - c); ctx.lineTo(x0, y0 + c);
+        ctx.closePath();
+        ctx.stroke();
+      } else {
+        ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+      }
+      ctx.restore();
+    }
     this.noise.drawBand(ctx);
     if (this.state !== 'gameover') {
       const hb = this.mosquito.hitbox;
       ctx.strokeStyle = '#39ff14';
       ctx.strokeRect(hb.x + 0.5, hb.y + 0.5, hb.w - 1, hb.h - 1);
+      // GAME_FEEL: the proposed box, dashed cyan, for comparison (not used for hits).
+      const p = ASSETS.mosquito.hitboxProposed;
+      if (CONFIG.GAME_FEEL && p && !ASSETS.mosquito.hitboxFeel) {
+        const nb = resolvePart(p, this.mosquito.rect);
+        ctx.save();
+        ctx.strokeStyle = '#2de2ff';
+        ctx.setLineDash([2, 2]);
+        ctx.strokeRect(nb.x + 0.5, nb.y + 0.5, nb.w - 1, nb.h - 1);
+        ctx.restore();
+      }
     }
     ctx.strokeStyle = '#ffcc00';
     ctx.beginPath();
