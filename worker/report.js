@@ -108,10 +108,134 @@ export async function buildReport(env, now = Date.now()) {
   const ret = returns.results[0] || {};
   const day1 = ret.n ? Math.round((1000 * (Number(ret.back) || 0)) / ret.n) / 10 : null;
 
+  // Phase 2 numbers: if any of them fails, the rest of the report still goes out.
+  let p2 = null;
+  try {
+    p2 = await phase2(db, from, today);
+  } catch (e) {
+    console.error('Phase 2 section failed', e);
+  }
+
   const range = `${dayLabel(from)} to ${dayLabel(today)}`;
   const subject = `Amos Kito weekly: ${cur.visitors} visitors, ${cur.rounds} rounds (${dayLabel(from)} - ${dayLabel(today)})`;
-  const data = { range, cur, prev, days, top, boardSize: boardSize.results[0]?.n || 0, rej, day1 };
+  const data = { range, cur, prev, days, top, boardSize: boardSize.results[0]?.n || 0, rej, day1, p2 };
   return { subject, text: toText(data), html: toHtml(data), data };
+}
+
+// ---- Phase 2 (docs/PHASE2_PLAN.md, "How we measure success") ----
+//
+// Uses the mode, gaps, cause and first_session columns from
+// migrations/0004_event_details.sql. Each rate is { n, of }: n out of `of`.
+// A "normal round" is mode 'classic'. Cohorts that need time to judge
+// (return, recovery) only include devices that have had that time.
+
+const PHASE2_EVENTS = [
+  'tutorial_step', 'learner_on', 'learner_graduated', 'dodge_reward', 'daily_start', 'daily_end',
+  'daily_share', 'mission_done', 'cosmetic_unlocked', 'cosmetic_worn', 'mood',
+];
+
+async function phase2Rates(db, a, b) {
+  const [act, ret, rec, past] = await db.batch([
+    // First-session activation and second round, for devices first seen in [a, b]
+    // that started a flight in their first session.
+    db.prepare(
+      `WITH s AS (
+         SELECT
+           EXISTS (SELECT 1 FROM events e WHERE e.device_id = d.id AND e.name = 'round_end'
+                   AND e.first_session = 1 AND e.mode = 'classic' AND e.gaps >= 3) AS act,
+           (SELECT COUNT(*) FROM events e WHERE e.device_id = d.id AND e.name = 'round_start'
+                   AND e.first_session = 1) AS rounds
+         FROM devices d WHERE d.first_day BETWEEN ? AND ?)
+       SELECT SUM(rounds >= 1) AS played, SUM(act AND rounds >= 1) AS activated, SUM(rounds >= 2) AS second
+       FROM s`,
+    ).bind(a, b),
+    // Day-1 return by rounds: first round on [a-1, b-1], another round the next day.
+    db.prepare(
+      `WITH p AS (SELECT device_id, MIN(day) AS fday FROM events WHERE name = 'round_start' GROUP BY device_id)
+       SELECT COUNT(*) AS players,
+              SUM(EXISTS (SELECT 1 FROM events e WHERE e.device_id = p.device_id
+                          AND e.name = 'round_start' AND e.day = p.fday + 1)) AS back
+       FROM p WHERE fday BETWEEN ? AND ?`,
+    ).bind(a - 1, b - 1),
+    // Beginner recovery: first round (on the device's first day) scored under 3, on
+    // [a-7, b-7]; recovered if a normal round cleared 3 gaps within 7 days, by the 3rd session.
+    db.prepare(
+      `WITH f AS (SELECT device_id, MIN(id) AS fid FROM events WHERE name = 'round_end' GROUP BY device_id),
+       bg AS (SELECT e.device_id, e.day AS fday FROM f JOIN events e ON e.id = f.fid
+              JOIN devices d ON d.id = e.device_id AND d.first_day = e.day
+              WHERE e.n < 3 AND e.mode IS NOT NULL AND e.day BETWEEN ? AND ?)
+       SELECT COUNT(*) AS beginners,
+              SUM(EXISTS (SELECT 1 FROM events x WHERE x.device_id = bg.device_id AND x.name = 'round_end'
+                          AND x.mode = 'classic' AND x.gaps >= 3 AND x.day <= bg.fday + 7
+                          AND (SELECT COUNT(*) FROM events v WHERE v.device_id = bg.device_id
+                               AND v.name = 'visit' AND v.id <= x.id) <= 3)) AS recovered
+       FROM bg`,
+    ).bind(a - 7, b - 7),
+    // Past 20: normal rounds that reached 20 Bites, and of those, 25.
+    db.prepare(
+      `SELECT SUM(n >= 20) AS r20, SUM(n >= 25) AS r25 FROM events
+       WHERE name = 'round_end' AND mode = 'classic' AND day BETWEEN ? AND ?`,
+    ).bind(a, b),
+  ]);
+  const one = (r) => r.results[0] || {};
+  const rate = (n, of) => ({ n: Number(n) || 0, of: Number(of) || 0 });
+  const A = one(act), R = one(ret), B = one(rec), P = one(past);
+  return {
+    activation: rate(A.activated, A.played),
+    secondRound: rate(A.second, A.played),
+    day1Rounds: rate(R.back, R.players),
+    recovery: rate(B.recovered, B.beginners),
+    past20: rate(P.r25, P.r20),
+  };
+}
+
+async function phase2(db, from, today) {
+  const monday = today - ((today + 3) % 7);
+  const [cur, prev] = [await phase2Rates(db, from, today), await phase2Rates(db, from - 7, today - 7)];
+  const marks = PHASE2_EVENTS.map(() => '?').join(', ');
+  const [modes, causes, gaps, habit, features] = await db.batch([
+    db.prepare(
+      `SELECT COALESCE(mode, 'unknown') AS mode, COUNT(*) AS n FROM events
+       WHERE name = 'round_start' AND day BETWEEN ? AND ? GROUP BY 1 ORDER BY n DESC`,
+    ).bind(from, today),
+    db.prepare(
+      `SELECT COALESCE(cause, 'unknown') AS cause, COUNT(*) AS n FROM events
+       WHERE name = 'round_end' AND day BETWEEN ? AND ? GROUP BY 1 ORDER BY n DESC`,
+    ).bind(from, today),
+    // Average gaps cleared in normal rounds: everyone, and first-session rounds.
+    db.prepare(
+      `SELECT ROUND(AVG(gaps), 1) AS all_avg, ROUND(AVG(CASE WHEN first_session = 1 THEN gaps END), 1) AS first_avg,
+              SUM(first_session = 1) AS first_rounds
+       FROM events WHERE name = 'round_end' AND mode = 'classic' AND gaps IS NOT NULL AND day BETWEEN ? AND ?`,
+    ).bind(from, today),
+    // Weekly habit: last Monday-Sunday's players, and how many have played on 3+ days this week so far.
+    db.prepare(
+      `WITH p AS (SELECT DISTINCT device_id, day FROM events WHERE name = 'round_start' AND day BETWEEN ? AND ?),
+       last AS (SELECT DISTINCT device_id FROM p WHERE day < ?),
+       now AS (SELECT device_id, COUNT(*) AS days FROM p WHERE day >= ? GROUP BY device_id)
+       SELECT COUNT(*) AS players, SUM(COALESCE(now.days, 0) >= 3) AS habit
+       FROM last LEFT JOIN now ON now.device_id = last.device_id`,
+    ).bind(monday - 7, today, monday, monday),
+    db.prepare(
+      `SELECT name, COALESCE(detail, '') AS detail, COUNT(*) AS n, COUNT(DISTINCT device_id) AS devices
+       FROM events WHERE name IN (${marks}) AND day BETWEEN ? AND ?
+       GROUP BY name, detail ORDER BY name, n DESC`,
+    ).bind(...PHASE2_EVENTS, from, today),
+  ]);
+  const g = gaps.results[0] || {};
+  const h = habit.results[0] || {};
+  return {
+    cur,
+    prev,
+    modes: modes.results.map((r) => ({ label: r.mode, n: r.n })),
+    causes: causes.results.map((r) => ({ label: r.cause, n: r.n })),
+    avgGaps: g.all_avg ?? null,
+    avgGapsFirst: g.first_avg ?? null,
+    firstRounds: Number(g.first_rounds) || 0,
+    habit: { n: Number(h.habit) || 0, of: Number(h.players) || 0 },
+    habitDays: today - monday + 1,
+    features: features.results.map((r) => ({ name: r.name, detail: r.detail, n: r.n, devices: r.devices })),
+  };
 }
 
 // ---- Formatting ----
@@ -143,7 +267,47 @@ const ROWS = [
   ['Home screen installs', 'installs'],
 ];
 
-function toText({ range, cur, prev, days, top, boardSize, rej, day1 }) {
+const MODE_LABELS = { classic: 'normal', guided: 'guided first flight', learner: 'Small small', practice: 'practice', daily: 'Daily Room', chill: 'chill' };
+const FEATURE_LABELS = {
+  tutorial_step: 'Guided flight steps',
+  learner_on: 'Small small turned on',
+  learner_graduated: 'Small small graduated',
+  dodge_reward: 'Dodge rewards paid',
+  daily_start: 'Daily Room started',
+  daily_end: 'Daily Room ended',
+  daily_share: 'Daily Room shared',
+  mission_done: 'Missions done',
+  cosmetic_unlocked: 'Cosmetics unlocked',
+  cosmetic_worn: 'Cosmetics worn',
+  mood: 'Mood answers',
+};
+
+function pct({ n, of }) {
+  return of ? `${Math.round((1000 * n) / of) / 10}% (${n} of ${of})` : '- (none yet)';
+}
+
+// [label, this week, week before or ''] for the Phase 2 rates.
+function phase2Rows(p2) {
+  const r = (label, k) => [label, pct(p2.cur[k]), pct(p2.prev[k])];
+  return [
+    r('Cleared 3 gaps in their first session (new players)', 'activation'),
+    r('Played a 2nd round in their first session', 'secondRound'),
+    r('Played again the next day', 'day1Rounds'),
+    r('Beginners who recovered (first round under 3, then 3 gaps within 7 days)', 'recovery'),
+    r('Normal rounds past 20 Bites that reached 25', 'past20'),
+    [`Last week's players who played on 3+ days this week (${p2.habitDays} days so far)`, pct(p2.habit), ''],
+  ];
+}
+
+function counts(list, labels = {}) {
+  return list.length ? list.map((x) => `${labels[x.label] || x.label} ${x.n}`).join(', ') : 'none';
+}
+
+function featureLine(f) {
+  return `${FEATURE_LABELS[f.name] || f.name}${f.detail ? ` (${f.detail})` : ''}: ${f.n}, by ${f.devices} device${f.devices === 1 ? '' : 's'}`;
+}
+
+function toText({ range, cur, prev, days, top, boardSize, rej, day1, p2 }) {
   const lines = [`Amos Kito weekly report, ${range} (Lagos time)`, ''];
   lines.push('This week vs the week before');
   for (const [label, k] of ROWS) lines.push(`  ${label}: ${cur[k]} (was ${prev[k]}, ${change(cur[k], prev[k])})`);
@@ -153,6 +317,18 @@ function toText({ range, cur, prev, days, top, boardSize, rej, day1 }) {
   lines.push(`  Came back the next day: ${day1 === null ? '-' : `${day1}%`}`);
   lines.push('', 'By day');
   for (const d of days) lines.push(`  ${d.date}: ${d.visitors} visitors (${d.newVisitors} new), ${d.sessions} sessions, ${d.rounds} rounds, ${d.shares} shares`);
+  lines.push('', 'Phase 2 (this week, then the week before)');
+  if (!p2) {
+    lines.push("  Couldn't load the Phase 2 numbers this week.");
+  } else {
+    for (const [label, a, b] of phase2Rows(p2)) lines.push(`  ${label}: ${a}${b ? ` (was ${b})` : ''}`);
+    lines.push(`  Average gaps per normal round: ${p2.avgGaps ?? '-'}; in first sessions: ${p2.avgGapsFirst ?? '-'} (${p2.firstRounds} rounds)`);
+    lines.push(`  Rounds by mode: ${counts(p2.modes, MODE_LABELS)}`);
+    lines.push(`  What ended rounds: ${counts(p2.causes)}`);
+    lines.push('  Phase 2 features:');
+    if (!p2.features.length) lines.push('    No feature counters yet (their switches are off).');
+    for (const f of p2.features) lines.push(`    ${featureLine(f)}`);
+  }
   lines.push('', `This week's leaderboard (${boardSize} players, resets Monday)`);
   if (!top.length) lines.push('  No scores yet.');
   for (const t of top) lines.push(`  ${t.rank}. ${t.name}: ${t.score}`);
@@ -166,7 +342,7 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
-function toHtml({ range, cur, prev, days, top, boardSize, rej, day1 }) {
+function toHtml({ range, cur, prev, days, top, boardSize, rej, day1, p2 }) {
   const td = 'padding:6px 10px;border-bottom:1px solid #eee;';
   const tdr = `${td}text-align:right;`;
   const th = 'padding:6px 10px;text-align:left;border-bottom:2px solid #ddd;font-size:12px;color:#666;';
@@ -190,6 +366,20 @@ function toHtml({ range, cur, prev, days, top, boardSize, rej, day1 }) {
       : `<tr><td style="${td}" colspan="6">No visits this week.</td></tr>`,
   );
 
+  const p = (label, value) => `<p style="font-size:14px;margin:0 0 8px"><span style="color:#666">${esc(label)}:</span> ${esc(value)}</p>`;
+  const phase2Html = !p2
+    ? '<p style="font-size:14px;color:#666">Couldn\'t load the Phase 2 numbers this week.</p>'
+    : table(
+      `<tr><th style="${th}"></th><th style="${thr}">This week</th><th style="${thr}">Week before</th></tr>`,
+      phase2Rows(p2).map(([label, a, b]) => `<tr><td style="${td}">${esc(label)}</td><td style="${tdr}white-space:nowrap"><b>${esc(a)}</b></td><td style="${tdr}white-space:nowrap">${esc(b)}</td></tr>`).join(''),
+    )
+      + p('Average gaps per normal round', `${p2.avgGaps ?? '-'}; in first sessions ${p2.avgGapsFirst ?? '-'} (${p2.firstRounds} rounds)`)
+      + p('Rounds by mode', counts(p2.modes, MODE_LABELS))
+      + p('What ended rounds', counts(p2.causes))
+      + (p2.features.length
+        ? `<p style="font-size:14px;margin:12px 0 4px;color:#666">Phase 2 features:</p><ul style="font-size:14px;margin:0 0 8px;padding-left:20px">${p2.features.map((f) => `<li>${esc(featureLine(f))}</li>`).join('')}</ul>`
+        : p('Phase 2 features', 'no feature counters yet (their switches are off)'));
+
   const board = table(
     `<tr><th style="${th}">#</th><th style="${th}">Name</th><th style="${thr}">Bites</th></tr>`,
     top.length
@@ -208,6 +398,7 @@ function toHtml({ range, cur, prev, days, top, boardSize, rej, day1 }) {
 <p style="margin:0 0 16px;color:#666;font-size:13px">${esc(range)}, Lagos time</p>
 ${summary}
 ${h2('By day')}${byDay}
+${h2('Phase 2')}${phase2Html}
 ${h2(`This week's leaderboard (${boardSize} players, resets Monday)`)}${board}
 ${h2('Refused scores and names')}${refused}
 <p style="font-size:12px;color:#999;margin-top:24px">Sent by the amoskito.app Worker every Friday at 8 PM Lagos time.</p>
