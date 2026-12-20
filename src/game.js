@@ -786,7 +786,10 @@ export class Game {
   // opening, the next round replays it with the guide line ('practice').
   noteTips() {
     this.tip = '';
-    if (!CONFIG.CRASH_TIPS || this.recording || this.best >= CONFIG.TIPS_UNTIL_BEST) return;
+    // Only for a player who is still struggling: best AND this round under 3
+    // (a guided round never sets a best, however well it went).
+    if (!CONFIG.CRASH_TIPS || this.recording) return;
+    if (Math.max(this.best, this.score) >= CONFIG.TIPS_UNTIL_BEST) return;
     if (this.roundMode === 'learner') return; // Small small has its own lines
     this.tip = CONFIG.TIPS[this.crashCause] || '';
     const gaps = this.obstacles.passedCount;
@@ -823,10 +826,12 @@ export class Game {
       }
       return;
     }
-    // Offered after the normal game or its practice replay, never mid-lesson.
-    if (this.roundMode !== 'classic' && this.roundMode !== 'practice') return;
+    // Offered after any other round, guided ones too: a new player who never
+    // clears the lesson's 3rd gap would otherwise never be offered it. A good
+    // guided round counts like a best, though guided rounds never set one.
     const session = sessions.count;
-    if (this.learner.shouldOffer({ rounds: this.rounds, best: this.best, session })) {
+    const best = Math.max(this.best, this.score);
+    if (this.learner.shouldOffer({ rounds: this.rounds, best, session })) {
       this.offer = true;
       this.learner.noteOffered(session);
     }
@@ -837,6 +842,12 @@ export class Game {
     if (!this.offer) return;
     this.offer = false;
     this.forceMode = null; // Small small replaces a pending practice replay
+    if (this.lessonPending()) {
+      // Small small replaces the unfinished lesson too, for good, so it
+      // doesn't come back after graduating (not counted as a skip).
+      this.lesson = 'learner';
+      saveFlag(CONFIG.LESSON_KEY, 'learner');
+    }
     this.learner.accept();
     track('learner_on', this.rounds, 'auto');
   }

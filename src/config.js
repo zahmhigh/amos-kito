@@ -323,7 +323,7 @@ export const CONFIG = {
     REPLAY: 'How to fly',
     LABEL: 'Practice',       // shown during guided and practice flights; never ranked
   },
-  LESSON_KEY: 'amoskito.lesson', // 'done' or 'skipped' once the guided flight is over
+  LESSON_KEY: 'amoskito.lesson', // 'done', 'skipped' or 'learner' (took Small small instead) once the guided flight is over
 
   // Crash tips (CRASH_TIPS): until the player's best reaches 3, the game over
   // line is a tip matched to what killed Amos.

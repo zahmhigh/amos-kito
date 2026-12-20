@@ -165,15 +165,15 @@ A new player (no best, never finished or skipped the lesson) starts in a guided 
 
 Gaps 1–3 move at 75% speed and are 140% as tall. Each gap's centre is at most 64 px from the last. Gaps 4–6 ease back to normal, and the noise meter, NEPA, coil smoke and gusts start after gap 6. Gravity, flap push and max fall speed don't change. The first floor touch before gap 1 bounces Amos up once, with "Tap now!".
 
-The title screen keeps to Tap to fly, the trophy, mute and **Skip intro** while the lesson waits: no wall notice, no "#1 this week" line, no home-screen note, and no hint lines during the flight. Clearing gap 3 or tapping Skip intro ends the lesson for good (`amoskito.lesson`). After that, **How to fly** on the title screen plays the guided flight again. The counter `tutorial_step` records each gap (`done`) or a skip (`skipped`).
+The title screen keeps to Tap to fly, the trophy, mute and **Skip intro** while the lesson waits: no wall notice, no "#1 this week" line, no home-screen note, and no hint lines during the flight. Clearing gap 3, tapping Skip intro or taking Small small ends the lesson for good (`amoskito.lesson`). After that, **How to fly** on the title screen plays the guided flight again. The counter `tutorial_step` records each gap (`done`) or a skip (`skipped`).
 
 ### Crash tips (`CRASH_TIPS`)
 
-While the best is under 3 (`TIPS_UNTIL_BEST`), the game over card shows a tip for what Amos hit in place of the joke line (`TIPS`). If two normal rounds in a row end at the same gap of the opening (before gap 3), the next round is a practice round: the guided opening with its guide line, without the words.
+While the best is under 3 (`TIPS_UNTIL_BEST`) and the round also scored under 3, the game over card shows a tip for what Amos hit in place of the joke line (`TIPS`). If two normal rounds in a row end at the same gap of the opening (before gap 3), the next round is a practice round: the guided opening with its guide line, without the words.
 
 ### Small small (`SMALL_SMALL`)
 
-Offered on the game over card after the 3rd round if the best is still under 3: "This one dey hard? Make we do am small small." **Yes, make am easy** starts it at level 3. **I go manage** declines. The offer comes back once in each of the 2nd and 3rd sessions while the best stays under 3. The numbers are in `LEARNER` in `config.js`:
+Offered on the game over card after the 3rd round (guided rounds count) if the best is still under 3 and so was that round's score: "This one dey hard? Make we do am small small." **Yes, make am easy** starts it at level 3, and ends an unfinished guided lesson for good. **I go manage** declines. The offer comes back once in each of the 2nd and 3rd sessions while the best stays under 3. The numbers are in `LEARNER` in `config.js`:
 
 | | Level 3 (easiest) | Level 2 | Level 1 |
 | --- | --- | --- | --- |
