@@ -187,7 +187,9 @@ Offered on the game over card after the 3rd round if the best is still under 3: 
 
 Each level sits evenly between the normal game and `LEARNER.EASY`.
 
-At every level there's no noise meter or swat, and no speed-up after 20 Bites. Gravity, flap push and max fall speed are the same as the normal game. A round of 8+ Bites moves one level towards normal; three rounds in a row under 2 move one level back. Leaving level 1 is **graduating**: the card says "You don graduate! Oga don dey wait.", Amos wears a graduation cap from then on (`amoskito.cap`), and the normal game's noise hint shows again. Scores in Small small never reach the leaderboard. The share card gets a "Small small" sash. The cap is drawn in code (`drawCap` in `src/mosquito.js`) until there's art for it.
+At every level there's no noise meter or swat, and no speed-up after 20 Bites. Gravity, flap push and max fall speed are the same as the normal game. A round of 8+ Bites moves one level towards normal; three rounds in a row under 2 move one level back. Leaving level 1 is **graduating**: the card says "You don graduate! Oga don dey wait.", Amos wears a graduation cap from then on (`amoskito.cap`), and the normal game's noise hint shows again. Scores in Small small never reach the leaderboard. The share card gets a "Small small" sash.
+
+The cap is two images in `assets/images/`, each at the same pixel scale as the Amos image it sits on, and placed by `CAP_ON` in `src/sprites.js`: `cap_graduation.webp` (54 x 26) with its top-left at (60, 20) in every `mosquito_fly.png` frame, and `cap_graduation_dazed.webp` (127 x 218) at (204, -6) on `mosquito_dazed.webp`. It follows Amos's tilt and death spin, and shows on the dazed still in the room, the game over card (`#over .amos-cap` in `style.css`) and the share card. It's decoration only and never changes a hitbox.
 
 ### Game feel (`GAME_FEEL`)
 
@@ -201,7 +203,7 @@ The numbers are in `FEEL` in `config.js`.
 - Amos tilts nose up after a flap and nose down as he falls.
 - Every 10 Bites the score pulses with a chime, bigger at 50 and 100. At 100 the window turns to dawn and a rooster crows: "Morning don reach!"
 
-Amos's hitbox is **not** changed yet. With `GAME_FEEL` on, D shows the current box (solid green) and a proposed smaller one (dashed cyan, `hitboxProposed` in `src/sprites.js`). To use the proposed box, rename it `hitboxFeel`.
+Amos's own hitbox is the same as before.
 
 ### Dodge reward (`DODGE_REWARD`)
 
@@ -293,7 +295,7 @@ Amos's buzz copies a real mosquito: a whine at its wingbeat pitch (about 520 Hz)
 
 The `BUZZ_*` values in `config.js` tune all of this. To use a real recording instead, set `AUDIO_FILES.buzzLoop` to a short mosquito clip that loops seamlessly. It keeps the zips, swoops, filtering and volume.
 
-The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`, and for Phase 2.1 `tick`, `chime`, `chimeBig`, `rooster`) replaces the synthesised version. Phase 2.1's voice lines have no recordings yet (`shakeBody`, `graduated`, `eNoCatchAm`, `ogaDonTire` are `null`), so they show as text only. `ogaDonTire` isn't used anywhere yet. A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
+The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`, and for Phase 2.1 `tick`, `chime`, `chimeBig`, `rooster`) replaces the synthesised version. Phase 2.1 adds four voice lines: `shakeBody` ("Shake body!"), `graduated` ("You don graduate!"), `eNoCatchAm` ("E no catch am!") and `ogaDonTire` ("Oga don tire"), which isn't played anywhere yet. A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
 
 The game shows every voice line as text too, so it stays clear with the sound off.
 

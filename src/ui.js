@@ -10,7 +10,7 @@ import { track } from './track.js';
 import { makeCard } from './sharecard.js';
 import { HomePrompt } from './home.js';
 import { shareMessage, legacyCopy } from './game.js';
-import { drawCap } from './mosquito.js';
+import { getImage } from './sprites.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -185,6 +185,7 @@ export class Ui {
     const grad = learnerMove === 'graduated';
     $('.grad', card).hidden = !grad;
     if (grad) this.drawGradCap($('.grad-cap', card));
+    $('.amos-cap', this.over).hidden = !this.game.mosquito.cap;
     const note = $('.learner-note', card);
     const noteText = learnerMove === 'down' ? CONFIG.LEARNER.DOWN_TEXT : learnerMove === 'up' ? CONFIG.LEARNER.UP_TEXT : '';
     note.hidden = !noteText;
@@ -222,13 +223,18 @@ export class Ui {
     }
   }
 
-  // Amos's new cap on the graduation block (placeholder art, drawn in code).
+  // Amos's new cap on the graduation block, as big as fits.
   drawGradCap(canvas) {
     const ctx = canvas.getContext('2d');
-    const k = 2.6;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawCap(ctx, canvas.width / 2 - 6, canvas.height / 2 + 1, k);
+    const img = getImage('cap');
+    if (!img) return;
+    const k = Math.min((canvas.width - 8) / img.width, (canvas.height - 8) / img.height);
+    const w = img.width * k;
+    const h = img.height * k;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
   }
 
   hideGameOver() {
@@ -468,8 +474,9 @@ export class Ui {
       score: this.score || 0,
       newBest: !!this.game.newBest,
       label: this.label === CONFIG.LEARNER.LABEL ? this.label : '',
+      cap: !!this.game.mosquito.cap,
     };
-    const key = `${info.name}|${info.score}|${info.newBest}|${info.label}`;
+    const key = `${info.name}|${info.score}|${info.newBest}|${info.label}|${info.cap}`;
     if (!this.shareImg || this.shareImg.key !== key) {
       const promise = makeCard(info);
       this.shareImg = { key, promise };

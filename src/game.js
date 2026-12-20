@@ -11,7 +11,7 @@ import { Noise } from './noise.js';
 import { audio } from './audio.js';
 import { online } from './online.js';
 import { track, sessions } from './track.js';
-import { ASSETS, drawAsset, drawThumb, boxesOverlap, hasImage, resolvePart } from './sprites.js';
+import { ASSETS, drawAsset, drawCapOn, drawThumb, boxesOverlap, hasImage } from './sprites.js';
 
 const W = CONFIG.WIDTH;
 const H = CONFIG.HEIGHT;
@@ -1227,7 +1227,9 @@ export class Game {
     if (this.ui) return; // the HTML card (src/ui.js) draws the rest
     const dw = CONFIG.DAZED_GAMEOVER_W;
     const dh = ASSETS.mosquito_dazed.frameH * (dw / ASSETS.mosquito_dazed.frameW);
-    drawAsset(ctx, 'mosquito_dazed', { x: (W - dw) / 2, y: 270 - 24 - dh, w: dw, h: dh });
+    const dr = { x: (W - dw) / 2, y: 270 - 24 - dh, w: dw, h: dh };
+    drawAsset(ctx, 'mosquito_dazed', dr);
+    if (this.mosquito.cap) drawCapOn(ctx, 'mosquito_dazed', dr);
     this.drawText(ctx, this.headline(), W / 2, 290, 32, '#ff6b5b');
     if (this.gameOverLine) this.drawText(ctx, this.gameOverLine, W / 2, 328, 18, '#ffe7c2');
     this.drawText(ctx, `Bites: ${this.score}`, W / 2, 380, 28);
@@ -1298,16 +1300,6 @@ export class Game {
       const hb = this.mosquito.hitbox;
       ctx.strokeStyle = '#39ff14';
       ctx.strokeRect(hb.x + 0.5, hb.y + 0.5, hb.w - 1, hb.h - 1);
-      // GAME_FEEL: the proposed box, dashed cyan, for comparison (not used for hits).
-      const p = ASSETS.mosquito.hitboxProposed;
-      if (CONFIG.GAME_FEEL && p && !ASSETS.mosquito.hitboxFeel) {
-        const nb = resolvePart(p, this.mosquito.rect);
-        ctx.save();
-        ctx.strokeStyle = '#2de2ff';
-        ctx.setLineDash([2, 2]);
-        ctx.strokeRect(nb.x + 0.5, nb.y + 0.5, nb.w - 1, nb.h - 1);
-        ctx.restore();
-      }
     }
     ctx.strokeStyle = '#ffcc00';
     ctx.beginPath();

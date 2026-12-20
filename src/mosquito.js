@@ -1,11 +1,11 @@
 // Amos Kito, the player mosquito. Fixed x, moves only up and down.
 
 import { CONFIG } from './config.js';
-import { ASSETS, drawSprite, frameAt, hitboxesFor, resolvePart } from './sprites.js';
+import { ASSETS, drawCapOn, drawSprite, frameAt, hitboxesFor } from './sprites.js';
 
 export class Mosquito {
   constructor() {
-    this.cap = false; // graduation cap (Small small); placeholder art drawn in code
+    this.cap = false; // graduation cap (Small small): decoration only, never in the hitbox
     this.reset();
   }
 
@@ -25,7 +25,6 @@ export class Mosquito {
   }
 
   get hitbox() {
-    if (CONFIG.GAME_FEEL && ASSETS.mosquito.hitboxFeel) return resolvePart(ASSETS.mosquito.hitboxFeel, this.rect);
     return hitboxesFor('mosquito', this.rect)[0];
   }
 
@@ -87,53 +86,8 @@ export class Mosquito {
     ctx.rotate(this.angle + (dazed ? 0 : this.tilt));
     const rect = { x: -a.drawW / 2, y: -a.drawH / 2, w: a.drawW, h: a.drawH };
     drawSprite(ctx, key, rect, dazed ? 0 : frameAt('mosquito', this.animTime), { white: flash });
-    if (this.cap && !dazed && !flash) drawCap(ctx, CAP_FLY.x, CAP_FLY.y, 1);
+    if (this.cap) drawCapOn(ctx, key, rect);
     ctx.restore();
   }
 }
 
-// Where the cap sits on the flying sprite, from its centre (on-screen px).
-// The wing-flap frames are aligned on the eyes, so one offset fits every frame.
-export const CAP_FLY = { x: 15, y: -13 };
-
-// Placeholder graduation cap (a mortarboard with a tassel), drawn in code until
-// the real overlay art arrives. (x, y): middle of the band; s: scale.
-export function drawCap(ctx, x, y, s = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(s, s);
-  ctx.rotate(-0.12);
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#fff1d0';
-  ctx.lineWidth = 1;
-  // Band
-  ctx.fillStyle = '#1c1c24';
-  ctx.beginPath();
-  ctx.moveTo(-7, -1);
-  ctx.lineTo(7, -1);
-  ctx.lineTo(6, 4);
-  ctx.lineTo(-6, 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // Board
-  ctx.beginPath();
-  ctx.moveTo(0, -8);
-  ctx.lineTo(13, -3);
-  ctx.lineTo(0, 2);
-  ctx.lineTo(-13, -3);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // Tassel
-  ctx.strokeStyle = '#ffd23f';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(0, -3);
-  ctx.lineTo(9, -1);
-  ctx.lineTo(10, 6);
-  ctx.stroke();
-  ctx.fillStyle = '#ffd23f';
-  ctx.fillRect(8.8, 5.5, 2.6, 3);
-  ctx.restore();
-}

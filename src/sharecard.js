@@ -127,8 +127,12 @@ function drawAnkara(ctx, tile) {
 // The card as a canvas. { name, score, newBest }
 // label: '' for the normal game; "Small small" or "Practice" puts a ribbon
 // across the mugshot's corner, so a learner's card never passes for a ranked one.
-export async function drawCard({ name, score, newBest, label = '' }) {
-  const [[tile, amos]] = await Promise.all([loadImages(), loadFonts()]);
+export async function drawCard({ name, score, newBest, label = '', cap = false }) {
+  const [[tile, amos], , capImg] = await Promise.all([
+    loadImages(),
+    loadFonts(),
+    cap ? loadImage('assets/images/cap_graduation_dazed.webp').catch(() => null) : null,
+  ]);
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -159,6 +163,11 @@ export async function drawCard({ name, score, newBest, label = '' }) {
   const ah = aw * (amos.height / amos.width);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(amos, box.x + 20, box.y + (box.h - ah) / 2, aw, ah);
+  if (capImg) {
+    // Graduation cap: top-left at (204, -6) in the dazed image's pixels.
+    const k = aw / amos.width;
+    ctx.drawImage(capImg, box.x + 20 + 204 * k, box.y + (box.h - ah) / 2 - 6 * k, capImg.width * k, capImg.height * k);
+  }
   if (label) drawRibbon(ctx, label, box);
 
   // Name, "New best!", score.

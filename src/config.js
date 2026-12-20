@@ -207,11 +207,11 @@ export const CONFIG = {
     powerCut: null,
     thud: null,
     buzzLoop: null,         // a seamless looping mosquito recording replaces the synth buzz
-    // Phase 2.1 voice lines, to record. Until a file is set, only the text shows.
-    shakeBody: null,        // "Shake body!" (Small small's free knock)
-    graduated: null,        // "You don graduate!" (leaving Small small)
-    eNoCatchAm: null,       // "E no catch am!" (a paid dodge)
-    ogaDonTire: null,       // "Oga don tire" (not used yet: where it plays is still to decide)
+    // Phase 2.1 voice lines. The text shows too, so they read with the sound off.
+    shakeBody: 'assets/audio/shake_body.mp3',         // "Shake body!" (Small small's free knock)
+    graduated: 'assets/audio/you_don_graduate.mp3',   // "You don graduate!" (leaving Small small)
+    eNoCatchAm: 'assets/audio/e_no_catch_am.mp3',     // "E no catch am!" (a paid dodge)
+    ogaDonTire: 'assets/audio/oga_don_tire.mp3',      // "Oga don tire" (not used yet: where it plays is still to decide)
     // Phase 2.1 effects, synthesised until a file is set.
     tick: null,             // soft tick on clearing a guided gap
     chime: null,            // milestone every 10 Bites (GAME_FEEL)

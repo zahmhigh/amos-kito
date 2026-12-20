@@ -25,10 +25,6 @@ export const ASSETS = {
     outline: true,
     // Body only (head, thorax, front of abdomen): no wings, legs or nose.
     hitboxes: [{ x: 26, y: 21, w: 26, h: 13 }],
-    // GAME_FEEL's proposed smaller box: drawn dashed beside the old one in the
-    // D view, NOT used for hits until it's approved. To use it, rename it
-    // hitboxFeel (src/mosquito.js uses hitboxFeel when GAME_FEEL is on).
-    hitboxProposed: { x: 28, y: 22, w: 22, h: 11 },
     placeholder: [
       { x: 14, y: 4, w: 22, h: 14, color: '#c9d6df' },
       { x: 20, y: 22, w: 26, h: 12, color: '#5a3b2c' },
@@ -49,6 +45,20 @@ export const ASSETS = {
       { x: 34, y: 0, w: 6, h: 6, color: '#ffd23f' },
       { x: 48, y: 2, w: 6, h: 6, color: '#ffd23f' },
     ],
+  },
+
+  // ---- Graduation caps (Small small), drawn over Amos by drawCapOn ----
+  // Pure decoration: never part of any hitbox. No placeholder: if a file
+  // fails to load, Amos just goes without.
+  cap: {
+    file: 'assets/images/cap_graduation.webp',
+    frameW: 54, frameH: 26, frames: 1, fps: 0,
+    placeholder: [],
+  },
+  cap_dazed: {
+    file: 'assets/images/cap_graduation_dazed.webp',
+    frameW: 127, frameH: 218, frames: 1, fps: 0,
+    placeholder: [],
   },
 
   // ---- Obstacles ----
@@ -348,6 +358,23 @@ export function drawPlaceholder(ctx, key, rect) {
     ctx.fillStyle = p.color;
     ctx.fillRect(b.x, b.y, b.w, b.h);
   }
+}
+
+// Where each cap's top-left sits, in the source pixels of the image it goes
+// on. The cap art is at the same pixel scale as that image.
+export const CAP_ON = {
+  mosquito: { key: 'cap', x: 60, y: 20 },             // any mosquito_fly.png frame (128 x 109)
+  mosquito_dazed: { key: 'cap_dazed', x: 204, y: -6 }, // mosquito_dazed.webp (480 x 238)
+};
+
+// Draw the cap over `base` ('mosquito' or 'mosquito_dazed'), where rect is
+// the base image's on-screen rect. Scaled with it, and under whatever
+// transform is current, so it follows Amos's position, tilt and spin.
+export function drawCapOn(ctx, base, rect) {
+  const on = CAP_ON[base];
+  const k = rect.w / ASSETS[base].frameW;
+  const c = ASSETS[on.key];
+  drawAsset(ctx, on.key, { x: rect.x + on.x * k, y: rect.y + on.y * k, w: c.frameW * k, h: c.frameH * k });
 }
 
 // Draw a plain asset (room objects, logo, large dazed) into rect.
