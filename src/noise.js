@@ -206,6 +206,7 @@ export class Noise {
     }
     const open = getImage('hands_open');
     const closeAt = CONFIG.SWAT_WARNING_S - CONFIG.SWAT_CLOSE_S;
+    this.drawDanger(ctx, s);
     ctx.save();
     if (s.t < closeAt) {
       // Shadow sliding in from the right, framing the band.
@@ -218,6 +219,33 @@ export class Noise {
       this.drawHalves(ctx, open, X, s.c - gap, s.c + gap, '#b5612f');
     }
     ctx.restore();
+  }
+
+  // Warning: the band itself pulses red, with thin red lines on its edges,
+  // under the hands.
+  drawDanger(ctx, s) {
+    const b = this.band();
+    const k = 0.5 + 0.5 * Math.sin(s.t * CONFIG.SWAT_BAND_PULSE_HZ * Math.PI * 2 - Math.PI / 2);
+    const a = CONFIG.SWAT_BAND_TINT_MIN + (CONFIG.SWAT_BAND_TINT_MAX - CONFIG.SWAT_BAND_TINT_MIN) * k;
+    const rgb = CONFIG.SWAT_BAND_COLOR;
+    ctx.save();
+    ctx.fillStyle = `rgba(${rgb},${a})`;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.fillStyle = `rgba(${rgb},0.9)`;
+    ctx.fillRect(b.x, b.y, b.w, 1.5);
+    ctx.fillRect(b.x, b.y + b.h - 1.5, b.w, 1.5);
+    ctx.restore();
+  }
+
+  // Swat death: the clap stays shut for the rest of SWAT_CLAP_S (the meter
+  // stays frozen). Returns true once the hands have opened.
+  finishClap(dt) {
+    const s = this.swat;
+    if (!s || s.phase !== 'clap') return true;
+    s.t += dt;
+    if (s.t < CONFIG.SWAT_CLAP_S) return false;
+    this.swat = null;
+    return true;
   }
 
   drawBand(ctx) {

@@ -1,7 +1,7 @@
 // Sound: Web Audio, started on the first tap, with a remembered mute toggle.
 //
 // Effects (buzz, snoring, generator, fan, switch click, bulb buzz, power cut,
-// crash thud, swat clap) are synthesised in code, so there are no licences to worry about.
+// crash thud, swat whoosh and clap) are synthesised in code, so there are no licences to worry about.
 // The buzz can also come from a recording: set AUDIO_FILES.buzzLoop.
 // Any one-shot can be replaced by a recording: put the file in assets/audio/
 // and set its path in CONFIG.AUDIO_FILES. Voice lines ("Up NEPA!",
@@ -491,6 +491,24 @@ GameAudio.prototype.synths = {
     this.env(og, t, v * 0.5, 0.002, 0.08);
     o.start(t);
     o.stop(t + 0.12);
+  },
+
+  // The swat's warning: a short whoosh of air, rising then falling, as the
+  // hands sweep in.
+  whoosh(t) {
+    const S = 0.35;
+    const n = this.noiseSource(false);
+    const bp = this.filter('bandpass', 400, 1.4);
+    bp.frequency.setValueAtTime(400, t);
+    bp.frequency.exponentialRampToValueAtTime(1800, t + S * 0.6);
+    bp.frequency.exponentialRampToValueAtTime(900, t + S);
+    const g = this.gain(0);
+    n.connect(bp).connect(g).connect(this.master);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(CONFIG.WHOOSH_VOL, t + S * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + S);
+    n.start(t);
+    n.stop(t + S + 0.02);
   },
 
   // Crash: the buzz dives like a cartoon plane, "neeee-ooowww", wobbling as

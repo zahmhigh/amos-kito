@@ -13,10 +13,10 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 - Fly through the gap in each pair of obstacles to earn a **Bite**.
 - Hit the clothes, a bedpost, the coil or its smoke, or the floor, and Amos crashes.
 - **NEPA brings light.** Every so often the power comes back. The bulb flickers, someone shouts "Up NEPA!", the room lights up, the sleeper half-wakes and the fan blows gusts that push Amos up and down. Survive until the power cuts again ("NEPA Took Light!") for **+3 Bites**. The first time it happens, a hint says "Fan dey blow! Hold am steady." for 2 seconds, once ever.
-- **Flap gently.** Every flap is noise, and noise wakes the sleeping man. His mood shows in a small bubble above his head: "Zzz", then "Hmm...", then "Who dey there?!" (he opens his eyes). Push him too far and he swats: a shadow of his two hands slides in and frames a band across the room at Amos's height, then the hands clap shut on it. Be out of that band when they meet, or *Dem don slap you!* See [Noise and the swat](#noise-and-the-swat).
+- **Flap gently.** Every flap is noise, and noise wakes the sleeping man. His mood shows in a small bubble above his head: "Zzz", then "Hmm...", then "Who dey there?!" (he opens his eyes). Push him too far and he swats: a band across the room at Amos's height pulses red, the shadow of his two hands slides in to frame it, then the hands clap shut on it. Be out of that band when they meet, or *Dem don slap you!* See [Noise and the swat](#noise-and-the-swat).
 - After your first 20 Bites, the game speeds up and the gaps narrow as your score climbs.
 - After a crash, tap **Fly again** to restart. It's always in the same spot, so you can tap it without looking. **Share score** sends your score to friends, and **Leaderboard** opens the board.
-- Beat your best and a **New best!** strip appears above your score, with its own **Share score** button.
+- Beat your best and a **New best!** strip appears above your score, with its own **Share score** button (which then replaces the small one next to **Leaderboard**, so there's only ever one).
 - **Leaderboard.** Each time you set a new best without a name, the game asks for one to put on the board. Once you have a name, every new best posts itself. There are two boards: **This week** (starts over every Monday, 12am Lagos time) and **All time**. The trophy on the title screen opens them too.
 
 ### Keys
@@ -128,14 +128,17 @@ Every flap makes noise, and noise wakes the sleeping man. The whole mechanic is 
 **The annoyance meter** runs from 0 to 100. It starts at 0 each round and is frozen during the death sequence.
 
 - Each flap adds `NOISE_PER_FLAP` (8).
-- After `NOISE_DRAIN_DELAY_S` (0.35 s) without a flap, it drains at `NOISE_DRAIN_PER_S` (14 a second).
+- After `NOISE_DRAIN_DELAY_S` (0.15 s) without a flap, it drains at `NOISE_DRAIN_PER_S` (20 a second). Holding altitude takes a flap about every 0.6 s, so each of those gaps drains about 9 against the 8 a flap adds: calm flying keeps the meter low, and only flapping more than needed fills it.
 - While NEPA's light is on he's half awake already, so it drains at `NOISE_DRAIN_LIT_MULT` (0.5) of that speed.
 
 **The swat** starts when the meter reaches 100, but never in the first `SWAT_GRACE_START_S` (5 s) of a round, nor within `SWAT_COOLDOWN_S` (3 s) of the last swat ending.
 
 1. It targets a band `SWAT_BAND_H` (64 px) tall, centred on Amos's height at that moment. The band doesn't follow him. It's kept far enough from the top and bottom of the screen that the hands are always fully on screen.
-2. **Warning** (`SWAT_WARNING_S`, 0.8 s): the two open hands slide in from the right (over `SWAT_SLIDE_S`) as a see-through black shadow (`SWAT_SHADOW_ALPHA`, 45%). The top hand sits on the band's top edge and the bottom hand on its bottom edge, so the shadow frames the danger zone. In the last `SWAT_CLOSE_S` (0.1 s) the hands show in full colour and slide together to meet in the middle.
-3. **Clap** (`SWAT_CLAP_S`, 0.15 s): the clapped hands, a loud clap and a small shake (`SWAT_SHAKE_PX`, `SWAT_SHAKE_S`). Amos dies only if his body's hitbox overlaps the band during the clap.
+2. **Warning** (`SWAT_WARNING_S`, 0.8 s), starting with a short whoosh (`WHOOSH_VOL`):
+   - The band itself is tinted red, pulsing between `SWAT_BAND_TINT_MIN` (15%) and `SWAT_BAND_TINT_MAX` (35%) opacity `SWAT_BAND_PULSE_HZ` (6) times a second, with a thin red line along its top and bottom edges (`SWAT_BAND_COLOR`).
+   - On top of the band, the two open hands slide in from the right (over `SWAT_SLIDE_S`) as a see-through black shadow (`SWAT_SHADOW_ALPHA`, 65%). The top hand sits on the band's top edge and the bottom hand on its bottom edge, so the shadow frames the danger zone.
+   - In the last `SWAT_CLOSE_S` (0.1 s) the hands show in full colour and slide together to meet in the middle.
+3. **Clap** (`SWAT_CLAP_S`, 0.15 s): the clapped hands, a loud clap and a small shake (`SWAT_SHAKE_PX`, `SWAT_SHAKE_S`). Amos dies only if his body's hitbox overlaps the band during the clap. If he's caught, he's hidden inside the hands until they open (the rest of `SWAT_CLAP_S`); then the usual death sequence (flash, spin and drop, dazed) starts with him at the band's centre.
 4. Afterwards, caught or not, the meter drops to `NOISE_AFTER_SWAT` (40).
 
 The hands are `assets/images/hands_open.webp` and `hands_clap.webp` (692x218, drawn at 346x109 with x = 14, flush with the right edge). Row 56 is where the palms meet. The open hands are drawn as two halves split at that row, because whole they're too close together for Amos to fit between. The hands are drawn over Amos and the obstacles. Press **D** to see the band, and **W** to make him swat right away.
@@ -152,9 +155,14 @@ The hands are `assets/images/hands_open.webp` and `hands_clap.webp` (692x218, dr
   | 75–100 | "Who dey there?!", red, shaking a little; the sleeper's eyes open and the snoring stops |
 
 - The first time a player reaches "Hmm...", "Easy! Your buzz dey wake am." shows near the top for 2 seconds (`NOISE_HINT_*`), once ever.
-- A swat death gets its own game over: **"Dem don slap you!"**, a line from the `swat` group and its own voice line. The clap replaces the crash thud; the rest of the death sequence is the same.
+- A swat death gets its own game over: **"Dem don slap you!"**, a line from the `swat` group and its own voice line. The clap replaces the crash thud.
 
-**How it plays at these numbers.** Flying level takes a flap about every 0.6 s (that's the physics: each flap sets the same upward speed), which raises the meter about 7.5 a second in the dark and 10.4 under NEPA's light. So even calm flying fills it in time; it doesn't only punish frantic tapping. In a test of 20 rounds each with the autopilot dodging every swat it saw, flying at a normal pace (1.9 taps a second) brought a swat about every 8.5 s (7 a minute, first one at about 10 s), and frantic double and triple taps (2.7 a second) about every 5 s (11.7 a minute, first one at 5–6 s). For a gentler meter that mostly catches frantic tapping, try `NOISE_DRAIN_DELAY_S: 0.2, NOISE_DRAIN_PER_S: 22` (normal about 1.6 swats a minute, frantic about 7.8).
+**How it plays at these numbers.** In a test of 20 rounds each (60 s at most, the autopilot dodging every swat it saw):
+
+| Autopilot | Taps a second | Rounds with a swat | First swat, on average | Deaths caused by swats |
+| --- | --- | --- | --- | --- |
+| Flapping only as often as needed to hold altitude | 1.8 | none | – | none (all 20 lasted 60 s; the meter peaked at 69 on average, under NEPA's light) |
+| Frantic: bursts of 2–3 quick taps | 2.7 | all 20 | 10.5 s | 14 of 17 |
 
 ### Game-over lines
 
@@ -174,7 +182,7 @@ The game picks at random from the crash's group plus `general`. If the light was
 
 ## Sound
 
-The buzz, snoring, distant generator, fan, light switch, bulb flicker, power cut, crash thud and the swat's clap are all synthesised in code with the Web Audio API, so there are no sound licences to track. Sound starts on the first tap, as browsers require.
+The buzz, snoring, distant generator, fan, light switch, bulb flicker, power cut, crash thud and the swat's whoosh and clap are all synthesised in code with the Web Audio API, so there are no sound licences to track. Sound starts on the first tap, as browsers require.
 
 Amos's buzz copies a real mosquito: a whine at its wingbeat pitch (about 520 Hz) with the same stack of harmonics, wobbling as it flies. It's played for laughs and kept from getting irritating:
 
@@ -186,7 +194,7 @@ Amos's buzz copies a real mosquito: a whine at its wingbeat pitch (about 520 Hz)
 
 The `BUZZ_*` values in `config.js` tune all of this. To use a real recording instead, set `AUDIO_FILES.buzzLoop` to a short mosquito clip that loops seamlessly. It keeps the zips, swoops, filtering and volume.
 
-The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `clap`) replaces the synthesised version. A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
+The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`) replaces the synthesised version. A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
 
 The game shows every voice line as text too, so it stays clear with the sound off.
 
@@ -213,7 +221,7 @@ cd tools; npm install; node record-clip.js
 
 It records in a visible browser window, because a visible window records more smoothly than a hidden one. Add `--headless` to hide the window.
 
-The autopilot minds the noise meter. It flies normally until the meter reaches 60, then glides (flapping only as it falls onto the bottom of the gap) until the meter is back under 45, and steers out of any swat band. That shows the bubble reach "Hmm..." 4 s in and "Who dey there?!" under NEPA's light. With NEPA's light halving the drain, even gliding can't keep the meter below 100 until the light cuts, so the clip also shows one swat at about 11 s, which Amos dodges, before the usual clothes crash.
+The autopilot minds the noise meter. Calm flying no longer wakes the sleeper, so it starts out nervy, with bursts of 2–3 quick taps, until the meter reaches 55. Then it flies normally, glides (flapping only as it falls onto the bottom of the gap) if the meter passes 60, and steers out of any swat band. The bubble reaches "Hmm..." about 4 s in and "Who dey there?!" under NEPA's light, and the meter peaks at about 91, so there's no swat before the usual clothes crash.
 
 For a clip that ends on a swat instead of the crash, add `--swat`. The sleeper swats where Amos is and Amos stays in the band. That clip goes to `tools/out/amos-kito-clip-swat.mp4`.
 
@@ -233,9 +241,11 @@ The card is a page from the wall calendar in the bedroom, with dazed Amos crashe
 
 | Round | Middle of the card |
 | --- | --- |
-| Ordinary crash | "You no see road?!", the crash line, the score, your best |
+| Ordinary crash | "You no see road?!" (or "Dem don slap you!"), the crash line, the score, your best |
 | New best, no name yet | The **New best!** strip with **Share score**, the score, and the name box |
 | New best, name saved | The strip, the score, and "Posted. You're #3 this week." |
+
+**Share score** shows once: in the **New best!** strip on a new best, otherwise as the small button next to **Leaderboard** (which then fills the row alone).
 
 The name box comes back on every new best until the player has a name, so skipping it once doesn't keep them off the board. They can also put a name down from the leaderboard. **Fly again** ignores taps for a moment after the card appears, so a tap meant for the game doesn't restart by accident.
 

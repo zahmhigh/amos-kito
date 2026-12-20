@@ -51,8 +51,9 @@ export const CONFIG = {
   // --- Noise: every flap wakes the sleeper a little; a full meter means a swat ---
   NOISE_ENABLED: true,      // false switches off the meter, swats, rings and bubble
   NOISE_PER_FLAP: 8,        // meter is 0..100
-  NOISE_DRAIN_DELAY_S: 0.35, // no drain until this long after the last flap...
-  NOISE_DRAIN_PER_S: 14,    // ...then it drains this much per second
+  NOISE_DRAIN_DELAY_S: 0.15, // no drain until this long after the last flap...
+  NOISE_DRAIN_PER_S: 20,    // ...then it drains this much per second. Holding altitude takes
+                            //   a flap every ~0.6 s, so each gap drains ~9 against 8 added
   NOISE_DRAIN_LIT_MULT: 0.5, // NEPA's light on: he's half awake, drains at half speed
   NOISE_HMM_AT: 40,         // bubble stages: "Zzz" below this, "Hmm..." from here...
   NOISE_AWAKE_AT: 75,       // ..."Who dey there?!" from here (sleeper opens his eyes)
@@ -66,7 +67,11 @@ export const CONFIG = {
   SWAT_CLAP_S: 0.15,        // the clap: Amos dies if his body is in the band now
   SWAT_SHAKE_PX: 3,         // a small shake on the clap (the crash shake is SHAKE_PX)
   SWAT_SHAKE_S: 0.2,
-  SWAT_SHADOW_ALPHA: 0.45,  // warning shadow: black at this opacity
+  SWAT_SHADOW_ALPHA: 0.65,  // warning shadow: black at this opacity
+  SWAT_BAND_TINT_MIN: 0.15, // warning: the danger band pulses red between these opacities...
+  SWAT_BAND_TINT_MAX: 0.35,
+  SWAT_BAND_PULSE_HZ: 6,    // ...this many times a second
+  SWAT_BAND_COLOR: '255,40,40', // r,g,b of the band's tint and edge lines
   HANDS_X: 14,              // hands drawn 346x109 from here, flush with the right edge
   HANDS_W: 346,
   HANDS_H: 109,
@@ -184,6 +189,7 @@ export const CONFIG = {
   BULB_BUZZ_VOL: 0.08,
   THUD_VOL: 0.8,             // crash thud when Amos hits something
   CLAP_VOL: 1.0,            // the swat's clap: loud on purpose
+  WHOOSH_VOL: 0.5,          // the swat's warning: a short whoosh as the hands come in
   VOICE_VOL: 1,
   VOICE_AFTER_CRASH_S: 0.3, // "You no see road?!" starts this long after the crash
   // Recorded files (put them in assets/audio/ and set the path; null = none).
@@ -195,6 +201,7 @@ export const CONFIG = {
     youNoSeeRoad: 'assets/audio/you_no_see_road.mp3',
     demDonSlapYou: 'assets/audio/dem_don_slap_you.mp3',
     clap: null,
+    whoosh: null,
     switch: null,
     bulbBuzz: null,
     powerCut: null,

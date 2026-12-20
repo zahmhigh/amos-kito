@@ -8,9 +8,9 @@
 //    through the title, flies Amos on autopilot, triggers NEPA, crashes him
 //    into a clothes stack and finishes on an end card.
 //
-// The autopilot minds the noise meter: it flies normally until the sleeper
-// reaches "Hmm...", then glides (fewer, later flaps) so the meter shows rising
-// without filling, and steers out of any swat band. With &swat=1 the ending
+// The autopilot minds the noise meter: it starts out nervy (double taps) so
+// the sleeper's bubble reaches "Hmm...", then flies normally, glides (fewer,
+// later flaps) if the meter climbs high, and steers out of any swat band. With &swat=1 the ending
 // is a swat instead of the clothes crash.
 
 import { CONFIG } from './config.js';
@@ -25,6 +25,8 @@ const SWAT_SHOT = new URLSearchParams(location.search).get('swat') === '1';
 // under CALM_AT.
 const GLIDE_AT = 60;
 const CALM_AT = 45;
+// Nervy start: bursts of 2-3 quick taps until the meter reaches this, to show "Hmm...".
+const NERVY_UNTIL = 55;
 
 // Timeline (seconds). Play time counts from the first tap.
 const T = {
@@ -60,6 +62,8 @@ export function install({ game, audio, canvas }) {
     stage: 'zzz',
     swatCalled: false,
     swatSeen: null,
+    nervy: true,
+    burst: 0,
     log: [],
   };
 
@@ -93,6 +97,22 @@ export function install({ game, audio, canvas }) {
     if (ahead > p.gapBottom - 40 && m.vy > 0 && d.playT - d.lastTap > 0.16) tap();
   };
 
+  // Nervy: each time he needs a flap, a burst of 2-3 quick taps, but only as
+  // many as fit under the top of the gap (~62 px for the first, ~36 each extra).
+  const nervy = (p) => {
+    const m = game.mosquito;
+    const ahead = m.y + m.vy * 0.05;
+    if (d.burst > 0) {
+      if (d.playT - d.lastTap >= 0.09) { tap(); d.burst--; }
+      return;
+    }
+    if (ahead > (p.gapTop + p.gapBottom) / 2 + 45 && m.vy > -150 && d.playT - d.lastTap > 0.16) {
+      tap();
+      const room = Math.floor((m.y - (p.gapTop + 14) - 62) / 36);
+      d.burst = Math.max(0, Math.min(d.playT % 1 < 0.5 ? 1 : 2, room));
+    }
+  };
+
   // Fly this pair's gap, minding the noise meter and any swat.
   const pilot = (p) => {
     const nz = game.noise;
@@ -101,7 +121,9 @@ export function install({ game, audio, canvas }) {
     let target = (p.gapTop + p.gapBottom) / 2;
     const b = nz.band();
     if (!(b && nz.swat.phase === 'warning')) {
-      if (d.gliding) glide(p);
+      if (nz.meter >= NERVY_UNTIL) d.nervy = false;
+      if (d.nervy) nervy(p);
+      else if (d.gliding) glide(p);
       else fly(target);
       return;
     }

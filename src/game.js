@@ -109,6 +109,7 @@ export class Game {
     this.score = 0;
     this.newBest = false;
     this.deathT = 0;
+    this.swatHold = false;
     this.gameOverAt = 0;
     this.shakeT = 0;
     this.shakePx = CONFIG.SHAKE_PX; // the swat's clap shakes less than a crash
@@ -253,6 +254,7 @@ export class Game {
   debugSwat() {
     if (this.state !== 'playing' || !this.noise.on || this.noise.swat) return;
     this.noise.startSwat(this.mosquito.y);
+    audio.play('whoosh');
     track('swat_warning');
   }
 
@@ -315,7 +317,10 @@ export class Game {
   // because this only runs while playing.
   updateNoise(dt) {
     const ev = this.noise.update(dt, { lit: this.nepa.isLit(), amosY: this.mosquito.y });
-    if (ev.started) track('swat_warning');
+    if (ev.started) {
+      audio.play('whoosh');
+      track('swat_warning');
+    }
     if (ev.clap) {
       audio.play('clap');
       this.shake(CONFIG.SWAT_SHAKE_PX, CONFIG.SWAT_SHAKE_S);
@@ -387,6 +392,9 @@ export class Game {
     this.state = 'dying';
     this.deathT = 0;
     this.mosquito.vy = 0;
+    // A swat holds Amos hidden inside the clapped hands until they open.
+    this.swatHold = cause === 'swat';
+    this.swatC = this.swatHold ? this.noise.swat.c : 0;
     this.shake(CONFIG.SHAKE_PX, CONFIG.SHAKE_S);
     audio.stopVoices(); // cut any NEPA line so it doesn't talk over the crash line
     const swat = cause === 'swat';
@@ -397,6 +405,15 @@ export class Game {
 
   updateDeath(dt) {
     const m = this.mosquito;
+    if (this.swatHold) {
+      // Hands shut: Amos is hidden. When they open, the death sequence
+      // starts with him at the band's centre.
+      if (!this.noise.finishClap(dt)) return;
+      this.swatHold = false;
+      m.y = this.swatC;
+      m.vy = 0;
+      return;
+    }
     this.deathT += dt;
     const flash = CONFIG.DEATH_FLASH_MS / 1000;
     const spinEnd = flash + CONFIG.DEATH_SPIN_S;
@@ -471,7 +488,7 @@ export class Game {
       const flashS = CONFIG.DEATH_FLASH_MS / 1000;
       const dying = this.state === 'dying';
       this.noise.drawRings(ctx);
-      this.mosquito.draw(ctx, {
+      if (!(dying && this.swatHold)) this.mosquito.draw(ctx, {
         flash: dying && this.deathT < flashS,
         dazed: dying && this.deathT >= flashS + CONFIG.DEATH_SPIN_S,
       });

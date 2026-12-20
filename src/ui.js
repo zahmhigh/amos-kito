@@ -146,6 +146,8 @@ export class Ui {
     $('.num', card).textContent = fmt(score);
     $('.unit', card).textContent = score === 1 ? 'Bite' : 'Bites';
     $('.newbest', card).hidden = !newBest;
+    // One Share score only: the gold one in the New best! box, or else the small one.
+    $('.actions [data-act="share"]', card).hidden = newBest;
     card.classList.toggle('nb', newBest);
     $('.nb-num', card).textContent = fmt(score);
     $('.nb-unit', card).textContent = score === 1 ? 'Bite' : 'Bites';
