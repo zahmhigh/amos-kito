@@ -12,6 +12,8 @@
 // started; the server times the round itself and refuses scores the game
 // couldn't give in that time. Refusals are logged in the rejections table.
 
+import { sendWeeklyReport } from './report.js';
+
 // ---- Settings ----
 
 // The most Bites a round can honestly earn in a given time (see maxBites).
@@ -140,6 +142,11 @@ export default {
       console.error(e);
       return json({ error: 'Something went wrong', code: 'server' }, 500);
     }
+  },
+
+  // Cron trigger (wrangler.jsonc): the weekly stats email, Fridays 8 PM Lagos.
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(sendWeeklyReport(env, controller.scheduledTime));
   },
 };
 

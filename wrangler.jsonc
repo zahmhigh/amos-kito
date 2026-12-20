@@ -21,5 +21,16 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Weekly stats email (worker/report.js): Fridays 19:00 UTC = 20:00 Lagos.
+  // Needs Email Routing switched on for amoskito.app, with REPORT_TO verified
+  // as a destination address.
+  "triggers": { "crons": ["0 19 * * 5"] },
+  "send_email": [
+    { "name": "REPORT_MAIL", "destination_address": "banjezamai@gmail.com" }
+  ],
+  "vars": {
+    "REPORT_TO": "banjezamai@gmail.com",
+    "REPORT_FROM": "reports@amoskito.app"
+  },
   "observability": { "enabled": true }
 }
