@@ -236,7 +236,7 @@ Every flap makes noise, and noise wakes the sleeping man. The whole mechanic is 
 
 1. It targets a band `SWAT_BAND_H` (64 px) tall, centred on Amos's height at that moment. The band doesn't follow him. It's kept far enough from the top and bottom of the screen that the hands are always fully on screen.
 2. **Warning** (`SWAT_WARNING_S`, 0.8 s), starting with a short whoosh (`WHOOSH_VOL`):
-   - The band itself is tinted red, pulsing between `SWAT_BAND_TINT_MIN` (15%) and `SWAT_BAND_TINT_MAX` (35%) opacity `SWAT_BAND_PULSE_HZ` (6) times a second, with a thin red line along its top and bottom edges (`SWAT_BAND_COLOR`).
+   - The band itself is tinted red, pulsing between `SWAT_BAND_TINT_MIN` (15%) and `SWAT_BAND_TINT_MAX` (35%) opacity `SWAT_BAND_PULSE_HZ` (6) times a second, with a thin red line along its top and bottom edges (`SWAT_BAND_COLOR`). It's drawn over the obstacles but behind Amos, so he keeps his normal colours.
    - On top of the band, the two open hands slide in from the right (over `SWAT_SLIDE_S`) as a see-through black shadow (`SWAT_SHADOW_ALPHA`, 65%). The top hand sits on the band's top edge and the bottom hand on its bottom edge, so the shadow frames the danger zone.
    - In the last `SWAT_CLOSE_S` (0.1 s) the hands show in full colour and slide together to meet in the middle.
 3. **Clap** (`SWAT_CLAP_S`, 0.15 s): the clapped hands, a loud clap and a small shake (`SWAT_SHAKE_PX`, `SWAT_SHAKE_S`). Amos dies only if his body's hitbox overlaps the band during the clap. If he's caught, he's hidden inside the hands until they open (the rest of `SWAT_CLAP_S`); then the usual death sequence (flash, spin and drop, dazed) starts with him at the band's centre.
@@ -246,7 +246,7 @@ The hands are `assets/images/hands_open.webp` and `hands_clap.webp` (692x218, dr
 
 **What the player sees:**
 
-- **Sound rings:** each flap sends out a thin arc in front of and behind Amos that grows and fades over `RING_LIFE_S` (0.4 s); two once the meter is past "Zzz". White while the meter is low, orange from 40 (`NOISE_HMM_AT`), red from 75 (`NOISE_AWAKE_AT`).
+- **Sound rings:** each flap sends out a thin arc in front of and behind Amos that grows and fades over `RING_LIFE_S` (0.4 s); two once the meter is past "Zzz". White while the meter is low, orange from 40 (`NOISE_HMM_AT`), red from 75 (`NOISE_AWAKE_AT`). They all vanish the moment Amos dies.
 - **Sleep bubble** above the man's head, bottom right (`BUBBLE`), with a slim meter under it. Obstacles pass in front of it, so it never hides the way.
 
   | Meter | Bubble |
@@ -338,7 +338,7 @@ The leaderboard runs in the same Cloudflare Worker that serves the game ([`worke
 
 ### Game over screen
 
-The card is a page from the wall calendar in the bedroom, with dazed Amos crashed on top. Its buttons are pinned to the bottom of the card, so **Fly again** is in exactly the same place, size and style every time. Only the middle of the card changes:
+The card is a page from the wall calendar in the bedroom, with dazed Amos crashed on top. Its buttons are pinned to the bottom of the card, so **Fly again** is in exactly the same place, size and style every time. Only the middle of the card changes, and on an ordinary crash, which has the least on it, the card's top edge (with the calendar hook and dazed Amos) comes down so the card fits its content instead of showing empty paper. A new best always uses the full-height card.
 
 | Round | Middle of the card |
 | --- | --- |
@@ -346,7 +346,7 @@ The card is a page from the wall calendar in the bedroom, with dazed Amos crashe
 | New best, no name yet | The **New best!** strip with **Share score**, the score, and the name box |
 | New best, name saved | The strip, the score, and "Posted. You're #3 this week." |
 
-**Share score** shows once: in the **New best!** strip on a new best, otherwise as the small button next to **Leaderboard** (which then fills the row alone).
+**Share score** shows once: on a new best, as the gold button in the **New best!** strip (and **Leaderboard** then fills the bottom row alone); otherwise, as the small button next to **Leaderboard**.
 
 The name box comes back on every new best until the player has a name, so skipping it once doesn't keep them off the board. They can also put a name down from the leaderboard. **Fly again** ignores taps for a moment after the card appears, so a tap meant for the game doesn't restart by accident.
 
