@@ -395,6 +395,7 @@ export class Game {
     // A swat holds Amos hidden inside the clapped hands until they open.
     this.swatHold = cause === 'swat';
     this.swatC = this.swatHold ? this.noise.swat.c : 0;
+    this.noise.clearRings(); // no buzz rings once he's down
     this.shake(CONFIG.SHAKE_PX, CONFIG.SHAKE_S);
     audio.stopVoices(); // cut any NEPA line so it doesn't talk over the crash line
     const swat = cause === 'swat';
@@ -488,6 +489,7 @@ export class Game {
       const flashS = CONFIG.DEATH_FLASH_MS / 1000;
       const dying = this.state === 'dying';
       this.noise.drawRings(ctx);
+      if (!dying) this.noise.drawDanger(ctx); // the warning's red band, behind Amos
       if (!(dying && this.swatHold)) this.mosquito.draw(ctx, {
         flash: dying && this.deathT < flashS,
         dazed: dying && this.deathT >= flashS + CONFIG.DEATH_SPIN_S,

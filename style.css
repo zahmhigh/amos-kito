@@ -72,10 +72,12 @@ canvas {
    Fixed geometry: the card is 508 px tall, and the buttons are pinned to its
    bottom, so "Fly again" never moves. Only .cal-body's contents change. */
 #over { position: absolute; inset: 0; }
+/* --drop: how far the card's top edge (with the hook and Amos) comes down
+   when its content is short (src/ui.js fitCard). The buttons never move. */
 #over .hook {
   position: absolute;
   left: 0;
-  top: 0;
+  top: var(--drop, 0px);
   width: 360px;
   height: 132px;
   pointer-events: none;
@@ -83,7 +85,7 @@ canvas {
 #over .amos {
   position: absolute;
   left: 60px;
-  top: 14px;
+  top: calc(14px + var(--drop, 0px));
   width: 240px;
   height: auto;
   z-index: 2;                       /* in front of the card, never clipped by it */
@@ -101,9 +103,9 @@ canvas {
   --cal-red: #c62f2a;
   position: absolute;
   left: 14px;
-  top: 122px;
+  top: calc(122px + var(--drop, 0px));
   width: 332px;
-  height: 508px;
+  height: calc(508px - var(--drop, 0px));
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 4px 4px 10px 10px;

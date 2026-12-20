@@ -161,6 +161,7 @@ export class Ui {
     this.shareImg = null;
     this.cardTimer = setTimeout(() => this.cardBlob().catch(() => {}), 500); // ready before Share is tapped
     fitText($('.headline', card), 33);
+    this.fitCard();
 
     if (online.player) {
       if (newBest) this.submit(true);
@@ -209,6 +210,27 @@ export class Ui {
       status.textContent = text;
       status.classList.add('bad');
     } else status.textContent = '';
+    this.fitCard();
+  }
+
+  // An ordinary crash has little on the card, so the card's top edge (with
+  // the hook and Amos) comes down to fit it instead of leaving it half empty.
+  // Fly again and the other buttons stay pinned where they always are. A new
+  // best keeps the full card.
+  fitCard() {
+    const card = $('.cal', this.over);
+    if (this.over.hidden || card.classList.contains('nb')) {
+      this.over.style.setProperty('--drop', '0px');
+      return;
+    }
+    this.over.style.setProperty('--drop', '0px');
+    const body = $('.cal-body', card);
+    const parts = [...body.children].filter((el) => el.offsetHeight > 0);
+    const gap = parseFloat(getComputedStyle(body).rowGap) || 0;
+    const content = parts.reduce((h, el) => h + el.offsetHeight, 0) + gap * Math.max(0, parts.length - 1);
+    const PAD = 24; // paper above and below the content
+    const drop = Math.max(0, Math.floor(body.clientHeight - content - PAD * 2));
+    this.over.style.setProperty('--drop', `${drop}px`);
   }
 
   // "Posted. You're #3 this week."

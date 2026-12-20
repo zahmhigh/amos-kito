@@ -112,6 +112,10 @@ export class Noise {
     return ev;
   }
 
+  clearRings() {
+    this.rings = [];
+  }
+
   // Rings keep fading during the death sequence too.
   updateRings(dt) {
     for (const r of this.rings) r.t += dt;
@@ -206,7 +210,6 @@ export class Noise {
     }
     const open = getImage('hands_open');
     const closeAt = CONFIG.SWAT_WARNING_S - CONFIG.SWAT_CLOSE_S;
-    this.drawDanger(ctx, s);
     ctx.save();
     if (s.t < closeAt) {
       // Shadow sliding in from the right, framing the band.
@@ -221,9 +224,11 @@ export class Noise {
     ctx.restore();
   }
 
-  // Warning: the band itself pulses red, with thin red lines on its edges,
-  // under the hands.
-  drawDanger(ctx, s) {
+  // Warning: the band itself pulses red, with thin red lines on its edges.
+  // Drawn behind Amos (so he keeps his colours) and under the hands.
+  drawDanger(ctx) {
+    const s = this.swat;
+    if (!s || s.phase !== 'warning') return;
     const b = this.band();
     const k = 0.5 + 0.5 * Math.sin(s.t * CONFIG.SWAT_BAND_PULSE_HZ * Math.PI * 2 - Math.PI / 2);
     const a = CONFIG.SWAT_BAND_TINT_MIN + (CONFIG.SWAT_BAND_TINT_MAX - CONFIG.SWAT_BAND_TINT_MIN) * k;
