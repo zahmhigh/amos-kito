@@ -404,8 +404,8 @@ export const CONFIG = {
 
   // ===================================================================
   // --- Phase 2.2: the Daily Room and Beat my round (README "Daily Room") ---
-  // Off by default. With it off the game plays exactly as before.
-  DAILY_ROOM: false,
+  // On since 21 December 2026. Set to false to turn it off; with it off the game plays exactly as before.
+  DAILY_ROOM: true,
   // Seeded rooms change how the course is made (src/course.js). Links and the
   // Daily Room carry this, so a room is only ever flown by the rules it was
   // made with. Raise it whenever a change to the course would lay out a

@@ -288,7 +288,7 @@ The game picks at random from the crash's group plus `general`. If the light was
 
 ## Phase 2.2: the Daily Room (`DAILY_ROOM`)
 
-One room a day, the same for everyone, with one official flight at it; and **Beat my round**, a link that lets a friend fly the exact room you just flew. Both sit behind one switch, `DAILY_ROOM` in [`src/config.js`](src/config.js), **off by default**. With it off the game plays exactly as before: the 40 autopilot rounds again gave the same scores, crashes and frame counts as the version before Phase 2.1, the tile and the Today tab stay hidden, links are ignored and nothing talks to `/api/daily`. The words are in `CONFIG.DAILY` and `CONFIG.BEAT`; the code is in [`src/daily.js`](src/daily.js) (today's try), [`src/rng.js`](src/rng.js) (seeded rooms) and the Worker.
+One room a day, the same for everyone, with one official flight at it; and **Beat my round**, a link that lets a friend fly the exact room you just flew. Both sit behind one switch, `DAILY_ROOM` in [`src/config.js`](src/config.js), **on since 21 December 2026**. Set it to `false` to turn both off. With it off the game plays exactly as before: the 40 autopilot rounds again gave the same scores, crashes and frame counts as the version before Phase 2.1, the tile and the Today tab stay hidden, links are ignored and nothing talks to `/api/daily`. The words are in `CONFIG.DAILY` and `CONFIG.BEAT`; the code is in [`src/daily.js`](src/daily.js) (today's try), [`src/rng.js`](src/rng.js) (seeded rooms) and the Worker.
 
 ### How it plays
 
