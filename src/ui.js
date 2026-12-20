@@ -137,10 +137,11 @@ export class Ui {
   // the pinned buttons. A new best adds the celebration strip; the name box
   // or the "Posted" line appear only around a new best.
 
-  showGameOver({ score, best, newBest, line, run }) {
+  showGameOver({ score, best, newBest, line, headline, run }) {
     this.run = run;
     this.score = score;
     const card = $('.cal', this.over);
+    $('.headline', card).textContent = headline || 'You no see road?!';
     $('.line', card).textContent = line || '';
     $('.num', card).textContent = fmt(score);
     $('.unit', card).textContent = score === 1 ? 'Bite' : 'Bites';

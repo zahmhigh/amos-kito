@@ -4,6 +4,7 @@ import { CONFIG } from './config.js';
 import { Mosquito } from './mosquito.js';
 import { Obstacles } from './obstacles.js';
 import { Nepa } from './nepa.js';
+import { Noise } from './noise.js';
 import { audio } from './audio.js';
 import { online } from './online.js';
 import { track } from './track.js';
@@ -82,12 +83,15 @@ export class Game {
     this.mosquito = new Mosquito();
     this.obstacles = new Obstacles();
     this.nepa = new Nepa();
+    this.noise = new Noise();
     this.best = loadBest();
     // New players see the notice sheet on the title screen; anyone who has
     // scored NOTICE_UNTIL_BITES in a round (or has a best that high) doesn't.
     this.veteran = loadFlag(CONFIG.VETERAN_KEY) || this.best >= CONFIG.NOTICE_UNTIL_BITES;
     this.fanHintSeen = loadFlag(CONFIG.FAN_HINT_KEY);
     this.fanHintT = 0;
+    this.noiseHintSeen = loadFlag(CONFIG.NOISE_HINT_KEY);
+    this.noiseHintT = 0;
     this.debug = false;
     this.time = 0;
     this.state = 'title';
@@ -101,11 +105,14 @@ export class Game {
     this.mosquito.reset();
     this.obstacles.reset();
     this.nepa.reset();
+    this.noise.reset();
     this.score = 0;
     this.newBest = false;
     this.deathT = 0;
     this.gameOverAt = 0;
     this.shakeT = 0;
+    this.shakePx = CONFIG.SHAKE_PX; // the swat's clap shakes less than a crash
+    this.shakeDur = CONFIG.SHAKE_S;
     this.sharePressed = false;
     this.toast = '';
     this.toastUntil = 0;
@@ -219,6 +226,13 @@ export class Game {
   flap() {
     this.mosquito.flap();
     audio.flap();
+    this.noise.flap(this.mosquito.x, this.mosquito.y); // every flap wakes Oga a little
+  }
+
+  shake(px, s) {
+    this.shakePx = px;
+    this.shakeDur = s;
+    this.shakeT = s;
   }
 
   toggleMute() {
@@ -235,6 +249,13 @@ export class Game {
     if (this.state === 'playing') this.nepa.trigger();
   }
 
+  // Debug (W key): the sleeper swats now, at Amos's height.
+  debugSwat() {
+    if (this.state !== 'playing' || !this.noise.on || this.noise.swat) return;
+    this.noise.startSwat(this.mosquito.y);
+    track('swat_warning');
+  }
+
   onHidden() {
     if (this.state === 'playing') {
       this.state = 'paused';
@@ -248,6 +269,8 @@ export class Game {
     this.time += dt;
     this.shakeT = Math.max(0, this.shakeT - dt);
     this.fanHintT = Math.max(0, this.fanHintT - dt);
+    this.noiseHintT = Math.max(0, this.noiseHintT - dt);
+    this.noise.updateRings(dt);
     const m = this.mosquito;
 
     switch (this.state) {
@@ -262,6 +285,7 @@ export class Game {
         this.obstacles.setBites(this.score); // difficulty ramp
         const passed = this.obstacles.update(dt, m.hitbox.x);
         this.score += passed + bonus;
+        this.updateNoise(dt);
         this.noteFirsts();
         const hit = this.checkHit();
         if (hit) this.startDeath(hit);
@@ -281,10 +305,27 @@ export class Game {
     audio.update({
       buzz: alive,
       flying: this.state === 'playing',
-      asleep: !this.nepa.isSleeperAwake(),
+      asleep: !this.sleeperAwake(),
       breathPhase: this.breathPhase(),
       dark: !this.nepa.isLit(),
     });
+  }
+
+  // Noise meter and the sleeper's swat (src/noise.js). Frozen while dying,
+  // because this only runs while playing.
+  updateNoise(dt) {
+    const ev = this.noise.update(dt, { lit: this.nepa.isLit(), amosY: this.mosquito.y });
+    if (ev.started) track('swat_warning');
+    if (ev.clap) {
+      audio.play('clap');
+      this.shake(CONFIG.SWAT_SHAKE_PX, CONFIG.SWAT_SHAKE_S);
+    }
+    if (ev.ended) track('swat_dodged'); // the clap closed without him in it
+  }
+
+  // Awake while NEPA's fan blows, or when the buzzing has him at "Who dey there?!".
+  sleeperAwake() {
+    return this.nepa.isSleeperAwake() || this.noise.awake();
   }
 
   // One-time things a player only needs once: the fan hint the first time
@@ -294,6 +335,11 @@ export class Game {
       this.fanHintSeen = true;
       this.fanHintT = CONFIG.FAN_HINT_S;
       saveFlag(CONFIG.FAN_HINT_KEY);
+    }
+    if (this.noise.on && !this.noiseHintSeen && this.noise.stage() !== 'zzz') {
+      this.noiseHintSeen = true;
+      this.noiseHintT = CONFIG.NOISE_HINT_S;
+      saveFlag(CONFIG.NOISE_HINT_KEY);
     }
     if (!this.veteran && this.score >= CONFIG.NOTICE_UNTIL_BITES) {
       this.veteran = true; // takes effect on the next visit's title screen
@@ -308,11 +354,12 @@ export class Game {
 
   // Game-over line, chosen by what Amos crashed into (see GAME_OVER_LINES in
   // config.js). Light on: the "lit" group only. Otherwise: the cause's group
-  // plus the general group. Never the same line twice in a row when there's
-  // another to choose.
+  // plus the general group. A swat uses the swat group only, light or not.
+  // Never the same line twice in a row when there's another to choose.
   pickGameOverLine(cause, lit) {
     const groups = CONFIG.GAME_OVER_LINES;
-    let pool = lit && groups.lit && groups.lit.length
+    let pool = cause === 'swat' ? (groups.swat || []).slice()
+      : lit && groups.lit && groups.lit.length
       ? groups.lit.slice()
       : [...(groups[cause] || []), ...(groups.general || [])];
     if (pool.length > 1) pool = pool.filter((l) => l !== this.lastLine);
@@ -321,11 +368,12 @@ export class Game {
     this.lastLine = this.gameOverLine;
   }
 
-  // What Amos hit this step: 'floor', 'clothes', 'bedpost', 'coil' or null.
+  // What Amos hit this step: 'floor', 'clothes', 'bedpost', 'coil', 'swat' or null.
   checkHit() {
     const m = this.mosquito;
     if (m.touchingFloor()) return 'floor';
     const hb = m.hitbox;
+    if (this.noise.clapping() && boxesOverlap(hb, this.noise.band())) return 'swat';
     for (const b of this.obstacles.hitboxes()) {
       if (boxesOverlap(hb, b)) return b.key;
     }
@@ -339,11 +387,12 @@ export class Game {
     this.state = 'dying';
     this.deathT = 0;
     this.mosquito.vy = 0;
-    this.shakeT = CONFIG.SHAKE_S;
+    this.shake(CONFIG.SHAKE_PX, CONFIG.SHAKE_S);
     audio.stopVoices(); // cut any NEPA line so it doesn't talk over the crash line
-    audio.play('thud');
+    const swat = cause === 'swat';
+    if (!swat) audio.play('thud'); // a swat already made its clap
     audio.play('buzzFall');
-    audio.play('youNoSeeRoad', CONFIG.VOICE_AFTER_CRASH_S);
+    audio.play(swat ? 'demDonSlapYou' : 'youNoSeeRoad', CONFIG.VOICE_AFTER_CRASH_S);
   }
 
   updateDeath(dt) {
@@ -377,6 +426,8 @@ export class Game {
       saveBest(this.best);
     }
     track('round_end', this.score);
+    if (this.noise.on) track('meter_peak', this.noise.peak);
+    if (this.crashCause === 'swat') track('swat_death', this.score);
     if (this.newBest) track('new_best', this.score);
     if (this.ui) {
       this.ui.showGameOver({
@@ -384,9 +435,14 @@ export class Game {
         best: this.best,
         newBest: this.newBest,
         line: this.gameOverLine,
+        headline: this.headline(),
         run: this.run || Promise.resolve(null),
       });
     }
+  }
+
+  headline() {
+    return this.crashCause === 'swat' ? 'Dem don slap you!' : 'You no see road?!';
   }
 
   // ---- Draw ----
@@ -396,25 +452,32 @@ export class Game {
     // The crash shakes the world layers only; text and buttons stay steady.
     ctx.save();
     if (this.shakeT > 0) {
-      const k = this.shakeT / CONFIG.SHAKE_S;
-      const amp = CONFIG.SHAKE_PX * k;
-      const zoom = 1 + (2 * CONFIG.SHAKE_PX) / W; // hide the edges while shaking
+      const k = this.shakeT / this.shakeDur;
+      const amp = this.shakePx * k;
+      const zoom = 1 + (2 * this.shakePx) / W; // hide the edges while shaking
       ctx.translate(W / 2 + Math.sin(this.time * 97) * amp, H / 2 + Math.cos(this.time * 83) * amp);
       ctx.scale(zoom, zoom);
       ctx.translate(-W / 2, -H / 2);
     }
     this.drawRoom(ctx);
     if (this.state === 'title' && !this.veteran && !(this.ui && this.ui.homeOpen())) this.drawNotice(ctx); // on the wall, behind Amos
+    if (this.noise.on && this.state !== 'title' && this.state !== 'gameover') {
+      this.noise.drawBubble(ctx, this.time); // over the sleeper, behind the obstacles
+    }
     this.nepa.drawWind(ctx); // behind the obstacles, so it never hides them
     this.obstacles.draw(ctx, { lit: this.nepa.isLit(), sway: this.nepa.clothesSway() });
 
     if (this.state !== 'gameover') {
       const flashS = CONFIG.DEATH_FLASH_MS / 1000;
       const dying = this.state === 'dying';
+      this.noise.drawRings(ctx);
       this.mosquito.draw(ctx, {
         flash: dying && this.deathT < flashS,
         dazed: dying && this.deathT >= flashS + CONFIG.DEATH_SPIN_S,
       });
+      // The hands go over Amos and the obstacles. A crash into something else
+      // mid-swat takes them away; a swat death keeps the clap on screen.
+      if (!dying || this.crashCause === 'swat') this.noise.drawHands(ctx);
     }
 
     if (this.debug) this.drawHitboxes(ctx);
@@ -436,7 +499,7 @@ export class Game {
       ctx.fillStyle = '#ff4d4d';
       ctx.font = 'bold 12px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('DEBUG (D) · N = NEPA', 8, H - 10);
+      ctx.fillText('DEBUG (D) · N = NEPA · W = swat', 8, H - 10);
     }
   }
 
@@ -497,7 +560,7 @@ export class Game {
     // Sleeper breathing: the asleep image swells taller from the bed legs.
     let sleeperKey = 'sleeper_awake';
     let h = CONFIG.SLEEPER_H;
-    if (!this.nepa.isSleeperAwake()) {
+    if (!this.sleeperAwake()) {
       sleeperKey = 'sleeper_asleep';
       h *= 1 + CONFIG.BREATH_SWELL * (0.5 - 0.5 * Math.cos(this.breathPhase()));
     }
@@ -530,6 +593,13 @@ export class Game {
       ctx.save();
       ctx.globalAlpha = Math.min(1, this.fanHintT / 0.3, (CONFIG.FAN_HINT_S - this.fanHintT) / 0.2);
       this.drawText(ctx, CONFIG.FAN_HINT_TEXT, W / 2, CONFIG.FAN_HINT_Y, 20, '#9fd3ff');
+      ctx.restore();
+    }
+    if (this.noiseHintT > 0) {
+      const y = CONFIG.NOISE_HINT_Y + (this.fanHintT > 0 ? 28 : 0); // under the fan hint if both show
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, this.noiseHintT / 0.3, (CONFIG.NOISE_HINT_S - this.noiseHintT) / 0.2);
+      this.drawText(ctx, CONFIG.NOISE_HINT_TEXT, W / 2, y, 20, '#ffb02e');
       ctx.restore();
     }
   }
@@ -567,7 +637,8 @@ export class Game {
   // "Notice to all mosquitoes" sheet, taped to the wall right of the window
   // (new players only). Same cream paper as the game over calendar page.
   drawNotice(ctx) {
-    const n = CONFIG.NOTICE;
+    const extra = this.noise.on ? 18 : 0; // room for the noise line
+    const n = { ...CONFIG.NOTICE, h: CONFIG.NOTICE.h + extra };
     const ink = '#2a1d14';
     ctx.save();
     ctx.translate(n.x + n.w / 2, n.y + n.h / 2);
@@ -623,6 +694,10 @@ export class Game {
     ctx.fillText('Tap to flap through the gaps.', n.w / 2, 136, n.w - 10);
     ctx.fillStyle = '#c62f2a';
     ctx.fillText('Pray NEPA no bring light...', n.w / 2, 154, n.w - 10);
+    if (extra) {
+      ctx.fillStyle = ink;
+      ctx.fillText(CONFIG.NOTICE_NOISE_LINE, n.w / 2, 172, n.w - 10);
+    }
 
     // The room is dark: dim the sheet a touch so it sits on the wall.
     ctx.fillStyle = 'rgba(10,12,30,0.12)';
@@ -644,7 +719,7 @@ export class Game {
     const dw = CONFIG.DAZED_GAMEOVER_W;
     const dh = ASSETS.mosquito_dazed.frameH * (dw / ASSETS.mosquito_dazed.frameW);
     drawAsset(ctx, 'mosquito_dazed', { x: (W - dw) / 2, y: 270 - 24 - dh, w: dw, h: dh });
-    this.drawText(ctx, 'You no see road?!', W / 2, 290, 32, '#ff6b5b');
+    this.drawText(ctx, this.headline(), W / 2, 290, 32, '#ff6b5b');
     if (this.gameOverLine) this.drawText(ctx, this.gameOverLine, W / 2, 328, 18, '#ffe7c2');
     this.drawText(ctx, `Bites: ${this.score}`, W / 2, 380, 28);
     this.drawText(ctx, `Best: ${this.best}`, W / 2, 418, 22, '#cfd8e3');
@@ -692,6 +767,7 @@ export class Game {
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#ff2d55';
     for (const b of this.obstacles.hitboxes()) ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+    this.noise.drawBand(ctx);
     if (this.state !== 'gameover') {
       const hb = this.mosquito.hitbox;
       ctx.strokeStyle = '#39ff14';

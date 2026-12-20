@@ -7,6 +7,11 @@
 //  - runs a director, stepped with the game's fixed 60 Hz update, that taps
 //    through the title, flies Amos on autopilot, triggers NEPA, crashes him
 //    into a clothes stack and finishes on an end card.
+//
+// The autopilot minds the noise meter: it flies normally until the sleeper
+// reaches "Hmm...", then glides (fewer, later flaps) so the meter shows rising
+// without filling, and steers out of any swat band. With &swat=1 the ending
+// is a swat instead of the clothes crash.
 
 import { CONFIG } from './config.js';
 import { ASSETS, drawAsset, hasImage } from './sprites.js';
@@ -14,6 +19,12 @@ import { ASSETS, drawAsset, hasImage } from './sprites.js';
 const W = CONFIG.WIDTH;
 const H = CONFIG.HEIGHT;
 const STEP = CONFIG.STEP;
+const SWAT_SHOT = new URLSearchParams(location.search).get('swat') === '1';
+
+// Noise governor: from GLIDE_AT the autopilot glides until the meter is back
+// under CALM_AT.
+const GLIDE_AT = 60;
+const CALM_AT = 45;
 
 // Timeline (seconds). Play time counts from the first tap.
 const T = {
@@ -45,6 +56,10 @@ export function install({ game, audio, canvas }) {
     lastTap: -1,
     sawLight: false,
     cutAt: -1,
+    gliding: false,
+    stage: 'zzz',
+    swatCalled: false,
+    swatSeen: null,
     log: [],
   };
 
@@ -63,10 +78,49 @@ export function install({ game, audio, canvas }) {
 
   // Aim for a height; tap only when he has dropped below it and isn't already
   // rising, with a short gap between taps so the flight stays smooth.
-  const fly = (target) => {
+  const fly = (target, slack = 22) => {
     const m = game.mosquito;
     const ahead = m.y + m.vy * 0.05;
-    if (ahead > target + 22 && m.vy > -150 && d.playT - d.lastTap > 0.16) tap();
+    if (ahead > target + slack && m.vy > -150 && d.playT - d.lastTap > 0.16) tap();
+  };
+
+  // Gliding: as few flaps as the physics allows. He sinks to just above the
+  // bottom of the gap and flaps only when falling onto it, so each flap
+  // carries him a full rise and fall (~0.6 s) instead of a short hop.
+  const glide = (p) => {
+    const m = game.mosquito;
+    const ahead = m.y + m.vy * 0.08;
+    if (ahead > p.gapBottom - 40 && m.vy > 0 && d.playT - d.lastTap > 0.16) tap();
+  };
+
+  // Fly this pair's gap, minding the noise meter and any swat.
+  const pilot = (p) => {
+    const nz = game.noise;
+    if (nz.meter >= GLIDE_AT) d.gliding = true;
+    if (nz.meter < CALM_AT) d.gliding = false;
+    let target = (p.gapTop + p.gapBottom) / 2;
+    const b = nz.band();
+    if (!(b && nz.swat.phase === 'warning')) {
+      if (d.gliding) glide(p);
+      else fly(target);
+      return;
+    }
+    {
+      // Leave the band by whichever edge is closer and still inside the gap.
+      const up = b.y - 20;
+      const down = b.y + b.h + 20;
+      const upOk = up > p.gapTop + 25;
+      const downOk = down < p.gapBottom - 25;
+      const m = game.mosquito;
+      if (upOk && (!downOk || Math.abs(m.y - up) < Math.abs(m.y - down))) target = up;
+      else if (downOk) target = down;
+    }
+    fly(target);
+  };
+
+  const noteNoise = () => {
+    const s = game.noise.stage();
+    if (s !== d.stage) { d.stage = s; mark(`bubble: ${s}, meter ${game.noise.meter.toFixed(0)}`); }
   };
 
   const director = () => {
@@ -99,14 +153,31 @@ export function install({ game, audio, canvas }) {
             d.cutAt = d.playT;
             mark(`light cut, lit for ${n.litFor.toFixed(2)} s`);
           }
-          if (d.cutAt >= 0 && d.playT - d.cutAt >= T.crashAfterCut) { d.phase = 'crash'; mark('aiming at clothes'); }
+          if (d.cutAt >= 0 && d.playT - d.cutAt >= T.crashAfterCut) {
+            d.phase = 'crash';
+            mark(SWAT_SHOT ? 'calling the swat' : 'aiming at clothes');
+          }
+        }
+        noteNoise();
+        if (game.noise.swat && game.noise.swat !== d.swatSeen) {
+          d.swatSeen = game.noise.swat;
+          mark(`swat warning at y ${game.noise.swat.c.toFixed(0)}`);
         }
         const p = nextPair();
         if (!p) break;
-        const target = d.phase === 'crash'
-          ? p.gapTop - 45                      // straight into the clothes stack
-          : (p.gapTop + p.gapBottom) / 2;      // centre of the gap
-        fly(target);
+        if (d.phase === 'crash' && SWAT_SHOT) {
+          // Swat ending: the sleeper swats where Amos is, and he stays in the
+          // band. A flap lifts him ~63 px, about the band's height, so he flaps
+          // only as he reaches its bottom edge and each hop tops out at its top.
+          if (!d.swatCalled) { game.debugSwat(); d.swatCalled = true; }
+          const b = game.noise.band();
+          const m = game.mosquito;
+          if (!b) fly((p.gapTop + p.gapBottom) / 2);
+          else if (m.vy > 0 && m.y >= b.y + b.h + 1) tap();
+          break;
+        }
+        if (d.phase === 'crash') fly(p.gapTop - 45); // straight into the clothes stack
+        else pilot(p);
         break;
       }
 

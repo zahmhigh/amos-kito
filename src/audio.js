@@ -1,7 +1,7 @@
 // Sound: Web Audio, started on the first tap, with a remembered mute toggle.
 //
 // Effects (buzz, snoring, generator, fan, switch click, bulb buzz, power cut,
-// crash thud) are synthesised in code, so there are no licences to worry about.
+// crash thud, swat clap) are synthesised in code, so there are no licences to worry about.
 // The buzz can also come from a recording: set AUDIO_FILES.buzzLoop.
 // Any one-shot can be replaced by a recording: put the file in assets/audio/
 // and set its path in CONFIG.AUDIO_FILES. Voice lines ("Up NEPA!",
@@ -463,6 +463,36 @@ GameAudio.prototype.synths = {
     n.stop(t + 0.03);
   },
 
+  // The sleeper's swat: a loud, sharp hand clap. A real clap is a few very
+  // quick bursts of bright noise (the palms meeting unevenly) and a short
+  // ringing tail, plus a little low "whump" of air for weight.
+  clap(t) {
+    const v = CONFIG.CLAP_VOL;
+    const n = this.noiseSource(false);
+    const bp = this.filter('bandpass', 1300, 0.8);
+    const hp = this.filter('highpass', 500, 0.7);
+    const g = this.gain(0);
+    n.connect(bp).connect(hp).connect(g).connect(this.master);
+    g.gain.setValueAtTime(0.0001, t);
+    for (const [at, peak] of [[0, 1], [0.011, 0.75], [0.022, 0.9]]) {
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(v * peak, t + at + 0.001);
+      g.gain.exponentialRampToValueAtTime(v * 0.12, t + at + 0.009);
+    }
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    n.start(t);
+    n.stop(t + 0.22);
+
+    const o = this.osc('sine', 150);
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(60, t + 0.08);
+    const og = this.gain(0);
+    o.connect(og).connect(this.master);
+    this.env(og, t, v * 0.5, 0.002, 0.08);
+    o.start(t);
+    o.stop(t + 0.12);
+  },
+
   // Crash: the buzz dives like a cartoon plane, "neeee-ooowww", wobbling as
   // Amos spins down, and fades out.
   buzzFall(t) {
@@ -492,6 +522,7 @@ GameAudio.prototype.synths = {
   upNepa() {},
   nepaTookLight() {},
   youNoSeeRoad() {},
+  demDonSlapYou() {},
 };
 
 export const audio = new GameAudio();

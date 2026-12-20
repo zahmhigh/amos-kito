@@ -45,7 +45,38 @@ export const CONFIG = {
     floor: ['Floor don collect you.', 'Jeje, Amos!'],
     general: ['Small blood, big wahala.', 'Oga still dey sleep sha.', 'Even NEPA dey try pass you.'],
     lit: ['Who on light?', 'Light don expose you.'],
+    swat: ['Oga hand no dey miss.', 'Na quiet mosquito dey chop.'], // swat deaths use only this group
   },
+
+  // --- Noise: every flap wakes the sleeper a little; a full meter means a swat ---
+  NOISE_ENABLED: true,      // false switches off the meter, swats, rings and bubble
+  NOISE_PER_FLAP: 8,        // meter is 0..100
+  NOISE_DRAIN_DELAY_S: 0.35, // no drain until this long after the last flap...
+  NOISE_DRAIN_PER_S: 14,    // ...then it drains this much per second
+  NOISE_DRAIN_LIT_MULT: 0.5, // NEPA's light on: he's half awake, drains at half speed
+  NOISE_HMM_AT: 40,         // bubble stages: "Zzz" below this, "Hmm..." from here...
+  NOISE_AWAKE_AT: 75,       // ..."Who dey there?!" from here (sleeper opens his eyes)
+  NOISE_AFTER_SWAT: 40,     // meter drops to this after every swat, dodged or not
+  SWAT_BAND_H: 64,          // px, the band the hands close on
+  SWAT_GRACE_START_S: 5,    // no swat this early in a round
+  SWAT_COOLDOWN_S: 3,       // nor this soon after the last one ended
+  SWAT_WARNING_S: 0.8,      // shadow slides in, then the hands close
+  SWAT_CLOSE_S: 0.1,        // last part of the warning: full-colour hands closing
+  SWAT_SLIDE_S: 0.3,        // shadow slides in from the right over this long
+  SWAT_CLAP_S: 0.15,        // the clap: Amos dies if his body is in the band now
+  SWAT_SHAKE_PX: 3,         // a small shake on the clap (the crash shake is SHAKE_PX)
+  SWAT_SHAKE_S: 0.2,
+  SWAT_SHADOW_ALPHA: 0.45,  // warning shadow: black at this opacity
+  HANDS_X: 14,              // hands drawn 346x109 from here, flush with the right edge
+  HANDS_W: 346,
+  HANDS_H: 109,
+  HANDS_PALM_Y: 56,         // row (game px) where the palms meet, in both images
+  RING_LIFE_S: 0.4,         // sound rings from each flap expand and fade over this long
+  NOISE_HINT_TEXT: 'Easy! Your buzz dey wake am.',
+  NOISE_HINT_S: 2,
+  NOISE_HINT_Y: 92,
+  NOTICE_NOISE_LINE: 'Flap gently. Every buzz dey wake Oga.',
+  BUBBLE: { x: 304, y: 470 }, // sleep bubble centre, above the sleeper's head
 
   // --- Screen ---
   WIDTH: 360,
@@ -152,6 +183,7 @@ export const CONFIG = {
   FAN_WINDDOWN_S: 0.9,
   BULB_BUZZ_VOL: 0.08,
   THUD_VOL: 0.8,             // crash thud when Amos hits something
+  CLAP_VOL: 1.0,            // the swat's clap: loud on purpose
   VOICE_VOL: 1,
   VOICE_AFTER_CRASH_S: 0.3, // "You no see road?!" starts this long after the crash
   // Recorded files (put them in assets/audio/ and set the path; null = none).
@@ -161,6 +193,8 @@ export const CONFIG = {
     upNepa: 'assets/audio/up_nepa.mp3',
     nepaTookLight: 'assets/audio/nepa_took_light.mp3',
     youNoSeeRoad: 'assets/audio/you_no_see_road.mp3',
+    demDonSlapYou: 'assets/audio/dem_don_slap_you.mp3',
+    clap: null,
     switch: null,
     bulbBuzz: null,
     powerCut: null,
@@ -229,5 +263,6 @@ export const CONFIG = {
   BEST_KEY: 'amoskito.best',
   VETERAN_KEY: 'amoskito.scored5',  // set once a round reaches NOTICE_UNTIL_BITES
   FAN_HINT_KEY: 'amoskito.fanHint', // set once the fan hint has shown
+  NOISE_HINT_KEY: 'amoskito.noiseHint', // set once the "Easy!" hint has shown
   MUTE_KEY: 'amoskito.muted',
 };

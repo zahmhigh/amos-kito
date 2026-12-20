@@ -149,6 +149,22 @@ export const ASSETS = {
     drawW: CONFIG.FAN_W, drawH: CONFIG.FAN_H,
     placeholder: [{ x: 2, y: 0, w: 58, h: 58, color: '#8fb8c9' }],
   },
+  // ---- The sleeper's swat (src/noise.js) ----
+  hands_open: {
+    file: 'assets/images/hands_open.webp',
+    frameW: 692, frameH: 218, frames: 1, fps: 0,
+    drawW: CONFIG.HANDS_W, drawH: CONFIG.HANDS_H,
+    placeholder: [
+      { x: 40, y: 8, w: 306, h: 30, color: '#b5612f' },
+      { x: 40, y: 70, w: 306, h: 30, color: '#b5612f' },
+    ],
+  },
+  hands_clap: {
+    file: 'assets/images/hands_clap.webp',
+    frameW: 692, frameH: 218, frames: 1, fps: 0,
+    drawW: CONFIG.HANDS_W, drawH: CONFIG.HANDS_H,
+    placeholder: [{ x: 20, y: 26, w: 326, h: 60, color: '#b5612f' }],
+  },
   logo: {
     file: 'assets/images/logo.webp',
     frameW: 600, frameH: 302, frames: 1, fps: 0,
@@ -279,6 +295,11 @@ export function loadAssets() {
 
 export function hasImage(key) {
   return !!images[key];
+}
+
+// The loaded image for an asset, or null (still loading, or failed).
+export function getImage(key) {
+  return images[key] || null;
 }
 
 // ---------------------------------------------------------------------------

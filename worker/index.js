@@ -49,6 +49,10 @@ const EVENTS = {
   home_prompt_accepted: ['native', 'ios'],
   home_prompt_dismissed: ['native', 'ios', 'native_dialog'],
   app_installed: null,
+  swat_warning: null,   // the sleeper starts a swat
+  swat_dodged: null,    // the clap closed without Amos in it
+  swat_death: null,     // n: the score
+  meter_peak: null,     // n: the round's highest noise meter level (0-100), sent with round_end
 };
 const EVENTS_PER_REQUEST = 25;
 

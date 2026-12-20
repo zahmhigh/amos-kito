@@ -109,6 +109,8 @@ window.addEventListener('keydown', (e) => {
     game.toggleMute();
   } else if (e.code === 'KeyN') {
     game.debugNepa(); // debug: trigger the NEPA event now
+  } else if (e.code === 'KeyW') {
+    game.debugSwat(); // debug: the sleeper swats now
   }
 });
 

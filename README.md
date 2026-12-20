@@ -13,6 +13,7 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 - Fly through the gap in each pair of obstacles to earn a **Bite**.
 - Hit the clothes, a bedpost, the coil or its smoke, or the floor, and Amos crashes.
 - **NEPA brings light.** Every so often the power comes back. The bulb flickers, someone shouts "Up NEPA!", the room lights up, the sleeper half-wakes and the fan blows gusts that push Amos up and down. Survive until the power cuts again ("NEPA Took Light!") for **+3 Bites**. The first time it happens, a hint says "Fan dey blow! Hold am steady." for 2 seconds, once ever.
+- **Flap gently.** Every flap is noise, and noise wakes the sleeping man. His mood shows in a small bubble above his head: "Zzz", then "Hmm...", then "Who dey there?!" (he opens his eyes). Push him too far and he swats: a shadow of his two hands slides in and frames a band across the room at Amos's height, then the hands clap shut on it. Be out of that band when they meet, or *Dem don slap you!* See [Noise and the swat](#noise-and-the-swat).
 - After your first 20 Bites, the game speeds up and the gaps narrow as your score climbs.
 - After a crash, tap **Fly again** to restart. It's always in the same spot, so you can tap it without looking. **Share score** sends your score to friends, and **Leaderboard** opens the board.
 - Beat your best and a **New best!** strip appears above your score, with its own **Share score** button.
@@ -26,6 +27,7 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 | M | Mute or unmute (remembered) |
 | D | Debug: show hitboxes |
 | N | Debug: start the NEPA power event now |
+| W | Debug: the sleeper swats now, at Amos's height (D shows the band) |
 
 ## Run it locally
 
@@ -66,6 +68,7 @@ src/
   mosquito.js     Amos: flap, gravity, ceiling stop, drawing
   obstacles.js    obstacle pairs, scrolling, scoring, difficulty ramp
   nepa.js         power event, lighting, fan gusts, wind lines, banners
+  noise.js        noise meter, the sleeper's swat, sound rings, sleep bubble
   sprites.js      asset table, loader, hitboxes, outlines, obstacle cropping
   audio.js        Web Audio: synthesised effects, recorded voice lines, mute
   config.js       every tunable number in one place
@@ -86,7 +89,7 @@ assets/
 
 ## Title screen
 
-- **New players** see a "NOTICE TO ALL MOSQUITOES: Dodge these." sheet taped to the wall, right of the window: the clothes line, bedpost and coil with their labels, "Tap to flap through the gaps." and "Pray NEPA no bring light...". It's on the same cream paper as the game over card, and small enough that the bed and the sleeper stay in view.
+- **New players** see a "NOTICE TO ALL MOSQUITOES: Dodge these." sheet taped to the wall, right of the window: the clothes line, bedpost and coil with their labels, "Tap to flap through the gaps.", "Pray NEPA no bring light..." and "Flap gently. Every buzz dey wake Oga." (the last line only while `NOISE_ENABLED` is on). It's on the same cream paper as the game over card, and small enough that the bed and the sleeper stay in view.
 - **Returning players** (anyone who has scored 5 Bites in one round) see only the room, the logo, their best score and "Tap to fly". The sheet stops showing from the next visit after that round.
 - **Tap to fly** is the main action: in the logo's gold, large and gently pulsing, just above the bed.
 - Under the best score: **"#1 this week: {name}, {score} bites"** from the weekly leaderboard. Tapping it opens the leaderboard. It's hidden while this week's board is empty or the leaderboard can't be reached.
@@ -99,6 +102,7 @@ What the game remembers in the browser (localStorage), for each player:
 | `amoskito.best` | best score on this phone |
 | `amoskito.scored5` | has scored 5 Bites in a round: no more notice sheet |
 | `amoskito.fanHint` | has seen the fan hint |
+| `amoskito.noiseHint` | has seen the "Easy! Your buzz dey wake am." hint |
 | `amoskito.player` | leaderboard name and secret key |
 | `amoskito.weekBest` | best posted this week |
 | `amoskito.muted` | sound off |
@@ -117,6 +121,41 @@ Each sprite's on-screen size and hitboxes are in the asset table at the top of [
 
 If an image fails to load, the game draws coloured boxes in its place, so it stays playable.
 
+### Noise and the swat
+
+Every flap makes noise, and noise wakes the sleeping man. The whole mechanic is in [`src/noise.js`](src/noise.js) and switches off with one setting: `NOISE_ENABLED: false` in `config.js` removes the meter, swats, sound rings, bubble, hint and notice line, and the game plays exactly as before.
+
+**The annoyance meter** runs from 0 to 100. It starts at 0 each round and is frozen during the death sequence.
+
+- Each flap adds `NOISE_PER_FLAP` (8).
+- After `NOISE_DRAIN_DELAY_S` (0.35 s) without a flap, it drains at `NOISE_DRAIN_PER_S` (14 a second).
+- While NEPA's light is on he's half awake already, so it drains at `NOISE_DRAIN_LIT_MULT` (0.5) of that speed.
+
+**The swat** starts when the meter reaches 100, but never in the first `SWAT_GRACE_START_S` (5 s) of a round, nor within `SWAT_COOLDOWN_S` (3 s) of the last swat ending.
+
+1. It targets a band `SWAT_BAND_H` (64 px) tall, centred on Amos's height at that moment. The band doesn't follow him. It's kept far enough from the top and bottom of the screen that the hands are always fully on screen.
+2. **Warning** (`SWAT_WARNING_S`, 0.8 s): the two open hands slide in from the right (over `SWAT_SLIDE_S`) as a see-through black shadow (`SWAT_SHADOW_ALPHA`, 45%). The top hand sits on the band's top edge and the bottom hand on its bottom edge, so the shadow frames the danger zone. In the last `SWAT_CLOSE_S` (0.1 s) the hands show in full colour and slide together to meet in the middle.
+3. **Clap** (`SWAT_CLAP_S`, 0.15 s): the clapped hands, a loud clap and a small shake (`SWAT_SHAKE_PX`, `SWAT_SHAKE_S`). Amos dies only if his body's hitbox overlaps the band during the clap.
+4. Afterwards, caught or not, the meter drops to `NOISE_AFTER_SWAT` (40).
+
+The hands are `assets/images/hands_open.webp` and `hands_clap.webp` (692x218, drawn at 346x109 with x = 14, flush with the right edge). Row 56 is where the palms meet. The open hands are drawn as two halves split at that row, because whole they're too close together for Amos to fit between. The hands are drawn over Amos and the obstacles. Press **D** to see the band, and **W** to make him swat right away.
+
+**What the player sees:**
+
+- **Sound rings:** each flap sends out a thin arc in front of and behind Amos that grows and fades over `RING_LIFE_S` (0.4 s); two once the meter is past "Zzz". White while the meter is low, orange from 40 (`NOISE_HMM_AT`), red from 75 (`NOISE_AWAKE_AT`).
+- **Sleep bubble** above the man's head, bottom right (`BUBBLE`), with a slim meter under it. Obstacles pass in front of it, so it never hides the way.
+
+  | Meter | Bubble |
+  | --- | --- |
+  | 0–39 | "Zzz", calm blue |
+  | 40–74 | "Hmm...", amber |
+  | 75–100 | "Who dey there?!", red, shaking a little; the sleeper's eyes open and the snoring stops |
+
+- The first time a player reaches "Hmm...", "Easy! Your buzz dey wake am." shows near the top for 2 seconds (`NOISE_HINT_*`), once ever.
+- A swat death gets its own game over: **"Dem don slap you!"**, a line from the `swat` group and its own voice line. The clap replaces the crash thud; the rest of the death sequence is the same.
+
+**How it plays at these numbers.** Flying level takes a flap about every 0.6 s (that's the physics: each flap sets the same upward speed), which raises the meter about 7.5 a second in the dark and 10.4 under NEPA's light. So even calm flying fills it in time; it doesn't only punish frantic tapping. In a test of 20 rounds each with the autopilot dodging every swat it saw, flying at a normal pace (1.9 taps a second) brought a swat about every 8.5 s (7 a minute, first one at about 10 s), and frantic double and triple taps (2.7 a second) about every 5 s (11.7 a minute, first one at 5–6 s). For a gentler meter that mostly catches frantic tapping, try `NOISE_DRAIN_DELAY_S: 0.2, NOISE_DRAIN_PER_S: 22` (normal about 1.6 swats a minute, frantic about 7.8).
+
 ### Game-over lines
 
 Under "You no see road?!", the game over screen shows a Pidgin line that matches what Amos crashed into. The lines live in `GAME_OVER_LINES` in `config.js`, in groups:
@@ -129,12 +168,13 @@ Under "You no see road?!", the game over screen shows a Pidgin line that matches
 | `floor` | the floor |
 | `general` | anything (mixed in with the group above) |
 | `lit` | anything while NEPA's light is on (used on its own) |
+| `swat` | the sleeper's swat (used on its own, light or not; the headline is "Dem don slap you!") |
 
 The game picks at random from the crash's group plus `general`. If the light was on when he crashed, it uses the `lit` group instead. It never shows the same line twice in a row while there's another to choose. Edit, add or remove lines freely; an empty group is fine.
 
 ## Sound
 
-The buzz, snoring, distant generator, fan, light switch, bulb flicker, power cut and crash thud are all synthesised in code with the Web Audio API, so there are no sound licences to track. Sound starts on the first tap, as browsers require.
+The buzz, snoring, distant generator, fan, light switch, bulb flicker, power cut, crash thud and the swat's clap are all synthesised in code with the Web Audio API, so there are no sound licences to track. Sound starts on the first tap, as browsers require.
 
 Amos's buzz copies a real mosquito: a whine at its wingbeat pitch (about 520 Hz) with the same stack of harmonics, wobbling as it flies. It's played for laughs and kept from getting irritating:
 
@@ -146,7 +186,7 @@ Amos's buzz copies a real mosquito: a whine at its wingbeat pitch (about 520 Hz)
 
 The `BUZZ_*` values in `config.js` tune all of this. To use a real recording instead, set `AUDIO_FILES.buzzLoop` to a short mosquito clip that loops seamlessly. It keeps the zips, swoops, filtering and volume.
 
-The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`) replaces the synthesised version.
+The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `clap`) replaces the synthesised version. A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
 
 The game shows every voice line as text too, so it stays clear with the sound off.
 
@@ -172,6 +212,14 @@ cd tools; npm install; node record-clip.js
 ```
 
 It records in a visible browser window, because a visible window records more smoothly than a hidden one. Add `--headless` to hide the window.
+
+The autopilot minds the noise meter. It flies normally until the meter reaches 60, then glides (flapping only as it falls onto the bottom of the gap) until the meter is back under 45, and steers out of any swat band. That shows the bubble reach "Hmm..." 4 s in and "Who dey there?!" under NEPA's light. With NEPA's light halving the drain, even gliding can't keep the meter below 100 until the light cuts, so the clip also shows one swat at about 11 s, which Amos dodges, before the usual clothes crash.
+
+For a clip that ends on a swat instead of the crash, add `--swat`. The sleeper swats where Amos is and Amos stays in the band. That clip goes to `tools/out/amos-kito-clip-swat.mp4`.
+
+```powershell
+cd tools; node record-clip.js --swat
+```
 
 `tools/` is kept off the live site by `.assetsignore`.
 
@@ -225,6 +273,8 @@ Names must be 2 to 20 characters: letters, numbers, spaces and `. , ' - _ ! ? &`
 2. A score must come with that token. Each token works once and expires after 6 hours.
 3. The server works out how long the round lasted and refuses any score above what's possible in that time. The limit is one setting, `SCORE_LIMIT` at the top of [`worker/index.js`](worker/index.js): one obstacle pair per 1.4 s, plus 3 Bites per NEPA event (the first possible at 13 s, then at most one per 25 s), times a 1.5 margin for the speed-up, plus 5. For example, a 60 s round can claim at most 81 Bites; a perfect one gets about 59.
 4. Submissions are rate-limited per account (12 a minute, 300 an hour) and per IP address (60 a minute), and new names per IP address (30 an hour). The per-IP limits are generous because Nigerian mobile networks put many phones behind one address. They're in `RATE_LIMITS`.
+
+The sleeper's swat needs no change here: it can only end rounds early, never add Bites or speed Amos up, so honest scores stay under the same limit. (In the 40 test rounds for [Noise and the swat](#noise-and-the-swat), every score was under it.)
 
 This stops scores sent by hand or replayed, but not someone who rewrites the game in their own browser and plays at a believable pace.
 
@@ -296,6 +346,10 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | `visit` | | once per session |
 | `round_start` | | |
 | `round_end` | the score | |
+| `meter_peak` | the round's highest noise meter level (0–100) | sent with every `round_end` while `NOISE_ENABLED` is on |
+| `swat_warning` | | the sleeper starts a swat |
+| `swat_dodged` | | the clap closed without Amos in the band |
+| `swat_death` | the score | the swat caught him (also sent with that round's `round_end`) |
 | `new_best` | the score | |
 | `share_tap` | the score | `game_over`, `new_best` (the strip) or `challenge` (leaderboard) |
 | `share_done` | the score | `sheet` (share sheet finished), `download` (image saved, text copied) or `challenge` |
@@ -339,6 +393,18 @@ npx wrangler d1 execute amos-kito --remote --command "SELECT date(day * 86400, '
 npx wrangler d1 execute amos-kito --remote --command "WITH t AS (SELECT CAST((strftime('%s', 'now') + 3600) / 86400 AS INTEGER) AS today), c AS (SELECT d.first_day, EXISTS (SELECT 1 FROM events e WHERE e.device_id = d.id AND e.day = d.first_day + 1) AS d1, EXISTS (SELECT 1 FROM events e WHERE e.device_id = d.id AND e.day = d.first_day + 7) AS d7 FROM devices d) SELECT date(first_day * 86400, 'unixepoch') AS first_seen, COUNT(*) AS new_devices, SUM(d1) AS back_day_1, CASE WHEN first_day + 1 <= (SELECT today FROM t) THEN ROUND(100.0 * SUM(d1) / COUNT(*), 1) END AS day_1_pct, SUM(d7) AS back_day_7, CASE WHEN first_day + 7 <= (SELECT today FROM t) THEN ROUND(100.0 * SUM(d7) / COUNT(*), 1) END AS day_7_pct FROM c GROUP BY first_day ORDER BY first_day DESC LIMIT 30"
 ```
 
+**Swats per round** (and how many were dodged, and the average loudest moment of a round):
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT date(day * 86400, 'unixepoch') AS date, SUM(name = 'round_end') AS rounds, SUM(name = 'swat_warning') AS swats, ROUND(1.0 * SUM(name = 'swat_warning') / NULLIF(SUM(name = 'round_end'), 0), 2) AS swats_per_round, SUM(name = 'swat_dodged') AS dodged, ROUND(AVG(CASE WHEN name = 'meter_peak' THEN n END), 1) AS avg_meter_peak FROM events GROUP BY day ORDER BY day DESC LIMIT 30"
+```
+
+**Share of deaths caused by swats** (every round ends in a death, so this is swat deaths over rounds):
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT date(day * 86400, 'unixepoch') AS date, SUM(name = 'round_end') AS deaths, SUM(name = 'swat_death') AS swat_deaths, ROUND(100.0 * SUM(name = 'swat_death') / NULLIF(SUM(name = 'round_end'), 0), 1) AS swat_pct FROM events GROUP BY day ORDER BY day DESC LIMIT 30"
+```
+
 **Home screen note results** (all time):
 
 ```powershell
@@ -347,7 +413,7 @@ npx wrangler d1 execute amos-kito --remote --command "SELECT name, detail, COUNT
 
 ## Size
 
-A player downloads about 570 KB in total (code, art and voice lines), well under the 2 MB budget for loading quickly over mobile data.
+A player downloads about 650 KB in total (code, art and voice lines), well under the 2 MB budget for loading quickly over mobile data.
 
 ## Credits
 

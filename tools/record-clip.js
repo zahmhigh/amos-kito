@@ -3,6 +3,7 @@
 //   cd tools
 //   npm install            (first time: Playwright)
 //   node record-clip.js
+//   node record-clip.js --swat     ends on the sleeper's swat instead of a crash
 //
 // Serves the game locally, opens it with ?record=1 in a 1080x1920 portrait
 // viewport (360x640 at device scale 3), lets src/record.js direct the run
@@ -18,9 +19,12 @@ const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out');
-const WEBM = path.join(OUT, 'amos-kito-clip.webm');
-const MP4 = path.join(OUT, 'amos-kito-clip.mp4');
-const HEADED = process.argv.includes('--headed');
+const SWAT = process.argv.includes('--swat');
+const NAME = SWAT ? 'amos-kito-clip-swat' : 'amos-kito-clip';
+const WEBM = path.join(OUT, `${NAME}.webm`);
+const MP4 = path.join(OUT, `${NAME}.mp4`);
+// A visible browser window records smoother (more GPU help) than headless; --headless to hide it.
+const HEADED = !process.argv.includes('--headless');
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -75,8 +79,8 @@ async function main() {
   const chunks = [];
   await page.exposeFunction('recChunk', (b64) => { chunks.push(Buffer.from(b64, 'base64')); });
 
-  await page.goto(`http://127.0.0.1:${port}/?record=1`);
-  await page.waitForFunction(() => window.rec && window.rec.voicesLoaded() >= 3, null, { timeout: 15000 });
+  await page.goto(`http://127.0.0.1:${port}/?record=1${SWAT ? '&swat=1' : ''}`);
+  await page.waitForFunction(() => window.rec && window.rec.voicesLoaded() >= 4, null, { timeout: 15000 });
 
   console.log('Recording...');
   const t0 = Date.now();
