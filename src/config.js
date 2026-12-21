@@ -467,7 +467,7 @@ export const CONFIG = {
   // --- Phase 2.3: progress (README "Cosmetics" and "Weekly missions") ---
   // Each off by default. With both off the game plays exactly as before.
   COSMETICS: true,          // on since 21 December 2026. Total Bites, outfits, the wardrobe, the server copy and recovery code
-  MISSIONS: false,          // three weekly missions (their bonus Bites go to the same total)
+  MISSIONS: true,           // on since 21 December 2026. Three weekly missions (their bonus Bites go to the same total)
   PROGRESS_KEY: 'amoskito.progress', // the versioned save (src/progress.js)
   // Outfits. Each is drawn exactly like the graduation cap: a small image
   // whose top-left sits at (x, y) in one mosquito_fly.png frame (128 x 109,
