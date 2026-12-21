@@ -1031,7 +1031,7 @@ canvas {
 .wr-chip.locked { background: #e9dfc6; color: #6b5a48; opacity: 1; }
 .wr-chip.fresh::after { content: "NEW"; position: absolute; top: -7px; right: -5px; padding: 1px 4px; border-radius: 6px; background: #c62f2a; color: #fff; font-size: 9px; }
 .wr-thumb { width: 44px; height: 44px; }
-.wr-chip-name { margin-top: 1px; }
+.wr-chip-name { margin-top: 1px; padding: 0 1px; font-size: 10px; letter-spacing: -0.1px; text-align: center; }
 .wr-next { margin-top: 10px; font-size: 15px; font-weight: 900; color: #8a3a12; }
 .wr-next:empty { display: none; }
 .wr-keep { margin-top: 10px; padding-top: 8px; border-top: 1px dashed #b9a782; font-size: 13px; font-weight: 700; color: #5c4433; line-height: 1.35; }
