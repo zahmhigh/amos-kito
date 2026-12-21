@@ -96,6 +96,8 @@ export const EVENTS = [
   'tutorial_step', 'learner_on', 'learner_graduated', 'dodge_reward',
   'daily_start', 'daily_end', 'daily_share', 'mission_done',
   'cosmetic_unlocked', 'cosmetic_worn', 'mood',
+  // Phase 2.5: the corridor's "Coming soon" tile.
+  'room_teaser_shown', 'room_teaser_tap',
 ];
 
 // Extra fields a counter may carry (round_start and round_end only, for now):

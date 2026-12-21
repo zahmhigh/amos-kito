@@ -827,6 +827,61 @@ canvas {
 .dt-sub:empty { display: none; }
 .daily-tile::after { content: "\203A"; flex: none; font-size: 28px; font-weight: 900; line-height: 1; color: #b3261e; }
 
+/* ---- Phase 2.5: the corridor's "Coming soon" tile (CORRIDOR_TEASER) ----
+   Another page off the calendar, under the Daily Room tile. */
+.room-tile {
+  position: absolute;
+  left: 50%;
+  top: 492px;
+  transform: translateX(-50%) rotate(0.7deg);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 312px;
+  height: 52px;
+  padding: 3px 10px 3px 3px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 6px;
+  background: #efe3c4;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+  color: #2a1d14;
+  text-align: left;
+}
+#daily-tile:not([hidden]) ~ .room-tile { top: 550px; }
+.room-tile.knock { animation: room-knock 0.36s ease-in-out; }
+@keyframes room-knock {
+  0%, 100% { transform: translateX(-50%) rotate(0.7deg); }
+  25% { transform: translateX(calc(-50% - 3px)) rotate(0.7deg); }
+  50% { transform: translateX(calc(-50% + 3px)) rotate(0.7deg); }
+  75% { transform: translateX(calc(-50% - 2px)) rotate(0.7deg); }
+}
+.rt-pic {
+  flex: none;
+  width: 58px;
+  height: 46px;
+  border-radius: 4px;
+  background: #3a3130 center / cover no-repeat;
+  box-shadow: inset 0 0 0 2px #2a1d14;
+}
+.rt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rt-line { overflow: hidden; font-size: 14px; font-weight: 900; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
+.rt-sub { font-size: 12px; font-weight: 700; color: #5c4433; }
+.rt-stamp {
+  flex: none;
+  padding: 2px 5px;
+  border: 2px solid #b3261e;
+  border-radius: 4px;
+  color: #b3261e;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  transform: rotate(-8deg);
+  opacity: 0.85;
+}
+/* With both tiles up, How to fly steps down to the bottom. */
+#ui.room-tile-on .title-link { top: 604px; min-height: 34px; }
+
 /* Attendance stamps: Monday to Sunday, one per day flown. No streaks. */
 .stamps { display: flex; gap: 3px; padding: 0; list-style: none; }
 .stamps li {

@@ -511,6 +511,14 @@ Against the local stack, Edge at 360x640, in the test tools (`ap24.mjs`, `fair24
 - **Earlier suites:** the Phase 2.3 checks 48/48, the Daily Room screens 55/55 and its API 40/40 (with course version 2), the Phase 2.1 checks 47/47.
 - **Screenshots** of each obstacle's warning and active moment, the net with a 170 px gap, a dizzy Amos, and crispy Amos on the game over card and share card.
 
+## Phase 2.5: the Face-me-I-face-you corridor
+
+### The "Coming soon" tile (`CORRIDOR_TEASER`)
+
+Before the corridor is built, the plan asks to count how many players want it. With `CORRIDOR_TEASER` on, the title screen shows a second calendar page under the Daily Room tile: the corridor's picture (`assets/rooms/corridor/tile_corridor.webp`, 480x387, shown as a small thumbnail), "Face-me-I-face-you", "Coming soon" and a red SOON stamp. How to fly moves down to make room. The tile shows wherever the Daily Room tile would (not during the guided first flight, a friend's challenge, the commit screen or the wardrobe), and on its own place if the Daily Room is off.
+
+A tap shakes the tile, shows "Landlord never open gate. Soon!" and sends `room_teaser_tap` (label `corridor`). The first time the tile shows in a session it sends `room_teaser_shown` (label `corridor`); the session number it was sent in is kept in `amoskito.teaserShown`, so a reload doesn't send it again. Both are on the Worker's list. See [Do players want the corridor?](#phase-2-metrics) for the query. The only new file in the first load is the tile picture (14 KB).
+
 ## Sound
 
 The buzz, snoring, distant generator, fan, light switch, bulb flicker, power cut, crash thud and the swat's whoosh and clap are all synthesised in code with the Web Audio API, so there are no sound licences to track. Sound starts on the first tap, as browsers require.
@@ -724,6 +732,8 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | `mission_done` | Bites awarded | the mission id |
 | `cosmetic_unlocked` / `cosmetic_worn` | total Bites | the cosmetic id |
 | `mood` | | `relaxing`, `funny`, `exciting`, `frustrating` or `skip` |
+| `room_teaser_shown` | | the room (`corridor`): its "Coming soon" tile showed, once a session |
+| `room_teaser_tap` | | the room (`corridor`): each tap on that tile |
 
 Ids (missions, cosmetics) may be any short label of lower-case letters, digits and `_`. The game drops any event not in its list (`EVENTS` in `src/track.js`) with a console warning; keep that list and `EVENTS` in the worker in step.
 
@@ -838,6 +848,14 @@ npx wrangler d1 execute amos-kito --remote --command "WITH t AS (SELECT CAST((st
 ```
 
 To see only the deaths that kept new players from clearing 3 gaps, add `AND gaps < 3` after `cause IS NOT NULL`.
+
+**Do players want the corridor?** The share of devices shown its "Coming soon" tile that tapped it at least once, and the taps in all:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "WITH s AS (SELECT DISTINCT device_id FROM events WHERE name = 'room_teaser_shown' AND detail = 'corridor'), t AS (SELECT DISTINCT device_id FROM events WHERE name = 'room_teaser_tap' AND detail = 'corridor') SELECT (SELECT COUNT(*) FROM s) AS shown, (SELECT COUNT(*) FROM s WHERE device_id IN t) AS tapped, ROUND(100.0 * (SELECT COUNT(*) FROM s WHERE device_id IN t) / MAX(1, (SELECT COUNT(*) FROM s)), 1) AS pct_tapped, (SELECT COUNT(*) FROM events WHERE name = 'room_teaser_tap' AND detail = 'corridor') AS taps"
+```
+
+For the last 7 days only, add `AND day > CAST((strftime('%s', 'now') + 3600) / 86400 AS INTEGER) - 7` to each of the three `WHERE` clauses.
 
 ## Size
 

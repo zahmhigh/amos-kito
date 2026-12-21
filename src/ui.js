@@ -6,7 +6,7 @@
 
 import { online } from './online.js';
 import { CONFIG } from './config.js';
-import { track } from './track.js';
+import { track, sessions } from './track.js';
 import { makeCard } from './sharecard.js';
 import { dazedFile } from './outfits.js';
 import { HomePrompt } from './home.js';
@@ -93,6 +93,9 @@ export class Ui {
     this.beatBanner = $('#beat-banner');
     this.dailyCard = null; // the result card's Daily Room round, while it shows
     if (CONFIG.DAILY_ROOM) this.initDaily();
+    // Phase 2.5: the corridor's "Coming soon" tile (CORRIDOR_TEASER).
+    this.roomTile = $('#room-tile');
+    if (CONFIG.CORRIDOR_TEASER) this.initRoomTile();
     // Phase 2.3: the wardrobe and weekly missions (COSMETICS, MISSIONS).
     this.prog = progress.on ? new ProgressUi(this, game) : null;
     // Guided first flight (GUIDED_FLIGHT): Skip intro on its title screen,
@@ -151,6 +154,14 @@ export class Ui {
         }
       }
     }
+    if (CONFIG.CORRIDOR_TEASER) {
+      const room = s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.game.challenge && !(this.prog && this.prog.open());
+      if (this.roomTile.hidden === room) {
+        this.roomTile.hidden = !room;
+        this.root.classList.toggle('room-tile-on', room);
+        if (room) this.roomTileShown();
+      }
+    }
     if (this.prog) {
       this.prog.sync(s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.home.open());
     }
@@ -160,6 +171,35 @@ export class Ui {
   // The "add to home screen" note is up (the wall notice steps aside for it).
   homeOpen() {
     return this.home.open();
+  }
+
+  // ---- Phase 2.5: the corridor's "Coming soon" tile (CORRIDOR_TEASER) ----
+
+  initRoomTile() {
+    const T = CONFIG.CORRIDOR_TILE;
+    this.roomTile.querySelector('.rt-pic').style.backgroundImage = `url("${T.IMAGE}")`;
+    this.roomTile.querySelector('.rt-line').textContent = T.TITLE;
+    this.roomTile.querySelector('.rt-sub').textContent = T.SOON;
+    this.roomTile.setAttribute('aria-label', `${T.TITLE}. ${T.SOON}`);
+    this.roomTile.addEventListener('click', () => {
+      track('room_teaser_tap', undefined, 'corridor');
+      this.toast(T.TAP, 2600);
+      this.roomTile.classList.remove('knock');
+      void this.roomTile.offsetWidth; // restart the shake
+      this.roomTile.classList.add('knock');
+    });
+  }
+
+  // room_teaser_shown: once a session (track.js's sessions), the first time the tile shows.
+  roomTileShown() {
+    const key = CONFIG.CORRIDOR_TILE.SHOWN_KEY;
+    const n = sessions.count;
+    let last = null;
+    try { last = localStorage.getItem(key); } catch (e) { /* no storage */ }
+    if (this.teaserSent || last === String(n)) return;
+    this.teaserSent = true;
+    try { localStorage.setItem(key, String(n)); } catch (e) { /* once this visit */ }
+    track('room_teaser_shown', undefined, 'corridor');
   }
 
   // "#1 this week: Tunde, 70 bites" under the best score on the title screen.

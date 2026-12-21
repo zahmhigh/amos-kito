@@ -104,6 +104,9 @@ const EVENTS = {
   cosmetic_unlocked: ANY_ID,                // n: total Bites; label: the cosmetic id
   cosmetic_worn: ANY_ID,                    // n: total Bites; label: the cosmetic id
   mood: ['relaxing', 'funny', 'exciting', 'frustrating', 'skip'],
+  // Phase 2.5: a new room's "Coming soon" tile on the title screen (label: the room).
+  room_teaser_shown: ['corridor'],          // once a session, when the tile first shows
+  room_teaser_tap: ['corridor'],            // each tap on it
 };
 const EVENTS_PER_REQUEST = 25;
 

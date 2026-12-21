@@ -665,6 +665,18 @@ export const CONFIG = {
   },
   WAHALA_KEY: 'amoskito.wahala',     // tricky obstacles already met (their first-meeting cards)
 
+  // ===================================================================
+  // --- Phase 2.5: the first new room, the Face-me-I-face-you corridor (README "Phase 2.5") ---
+  // A "Coming soon" tile under the Daily Room tile, to count how many players want it.
+  CORRIDOR_TEASER: true,
+  CORRIDOR_TILE: {
+    TITLE: 'Face-me-I-face-you',
+    SOON: 'Coming soon',
+    TAP: 'Landlord never open gate. Soon!',
+    IMAGE: 'assets/rooms/corridor/tile_corridor.webp',
+    SHOWN_KEY: 'amoskito.teaserShown', // the session number room_teaser_shown was last sent in
+  },
+
   // --- Storage ---
   BEST_KEY: 'amoskito.best',
   VETERAN_KEY: 'amoskito.scored5',  // set once a round reaches NOTICE_UNTIL_BITES
