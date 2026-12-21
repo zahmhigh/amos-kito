@@ -14,6 +14,8 @@ import { track, sessions } from './track.js';
 import { ASSETS, drawAsset, drawCapOn, drawThumb, boxesOverlap, hasImage } from './sprites.js';
 import { roomStreams, newSeed, seedToText } from './rng.js';
 import { daily } from './daily.js';
+import { progress, newRoundId, setClock } from './progress.js';
+import { loadOutfits, wornList, drawWear } from './outfits.js';
 
 const W = CONFIG.WIDTH;
 const H = CONFIG.HEIGHT;
@@ -178,6 +180,19 @@ export class Game {
     this.rounds = loadInt(CONFIG.ROUNDS_KEY);     // rounds played on this phone
     this.lesson = loadText(CONFIG.LESSON_KEY);    // '', 'done' or 'skipped'
     this.mosquito.cap = !!CONFIG.SMALL_SMALL && loadFlag(CONFIG.CAP_KEY);
+    // COSMETICS / MISSIONS (Phase 2.3): total Bites, outfits and missions
+    // (src/progress.js). Outfits are drawn over Amos and never touch a hitbox.
+    this.progressNews = null;  // what the last round unlocked or finished
+    if (progress.on && !recording) {
+      if (CONFIG.DAILY_ROOM) setClock(() => daily.now()); // the server's clock, as the weekly board uses
+      progress.init();
+      daily.onRank = (rank) => progress.dailyRank(rank);
+    }
+    if (CONFIG.COSMETICS) {
+      loadOutfits();
+      this.mosquito.cap = false; // the graduation cap is an outfit now
+      this.refreshWear();
+    }
     this.forceMode = null;     // the next round's mode, when chosen ('guided' from How to fly, 'practice',
                                // and with DAILY_ROOM 'daily' after Start official flight, 'dailyPractice')
     this.challenge = null;     // DAILY_ROOM: a Beat my round link being flown { seed, score, name }
@@ -223,6 +238,10 @@ export class Game {
     this.guide.reset(this.roundMode);
     this.applyCourse();
     this.debugRound = false;   // D, N or W used: never a best or a posted score
+    this.roundId = progress.on && !this.recording ? newRoundId() : null; // Phase 2.3: this round's award key
+    this.noted = -1;           // Bites last written to the progress save
+    this.woke = false;         // Oga reached "Who dey there?!" this round
+    this.quietBites = 0;       // Bites before he first did
     this.nepaBites = 0;        // the score's parts, for the breakdown
     this.dodgeBites = 0;
     this.dodgesPaid = 0;
@@ -587,6 +606,7 @@ export class Game {
         }
         this.noteStory();
         this.noteMilestones(before);
+        this.noteProgress();
         break;
       }
 
@@ -709,6 +729,37 @@ export class Game {
     this.popup(`+${CONFIG.DODGE_REWARD_BITES} · ${CONFIG.DODGE_TEXT}`, '#ffd23f', first ? CONFIG.DODGE_VOICE_TEXT : '');
     if (first) audio.play('eNoCatchAm');
     track('dodge_reward', this.dodgesPaid);
+  }
+
+  // Phase 2.3: the round as the progress save sees it.
+  progressRound() {
+    const easy = this.roundMode === 'learner' || this.roundMode === 'guided';
+    return {
+      id: this.roundId,
+      bites: this.score,
+      gaps: this.obstacles.passedCount,
+      nepa: this.nepaCount,
+      quiet: this.woke ? this.quietBites : this.score,
+      kind: easy ? 'easy' : 'normal',
+    };
+  }
+
+  // Write the round's Bites as they come, so a refresh mid-round keeps them.
+  // Only when something changed: never every frame.
+  noteProgress() {
+    if (!this.roundId || this.debugRound) return;
+    if (!this.woke && this.noise.awake()) {
+      this.woke = true;
+      this.quietBites = this.score;
+    }
+    if (this.score === this.noted) return;
+    this.noted = this.score;
+    progress.note(this.progressRound());
+  }
+
+  // COSMETICS: put on what the save says Amos wears.
+  refreshWear() {
+    this.mosquito.wear = CONFIG.COSMETICS ? wornList(progress.worn()) : [];
   }
 
   // One 🦟 in the shared result's story for every 5 Bites.
@@ -901,6 +952,16 @@ export class Game {
       else daily.finish(result);
     }
     if (this.roundMode === 'challenge' && this.challenge) this.challengeResult = this.challengeText();
+    this.progressNews = null;
+    if (this.roundId && !this.debugRound) {
+      this.progressNews = progress.finish({
+        ...this.progressRound(),
+        classic: ranked,
+        daily: this.official ? this.score : null,
+        learnerUp: this.learnerMove === 'down' || this.learnerMove === 'graduated',
+      });
+      if (CONFIG.COSMETICS) this.refreshWear();
+    }
     if (this.ui) {
       this.ui.showGameOver({
         daily: dailyMode ? { ...result, official: this.official, debug: this.debugRound } : null,
@@ -919,6 +980,7 @@ export class Game {
         offer: this.offer,
         learnerMove: this.learnerMove,
         level: this.learner.level,
+        progress: this.progressNews,
       });
     }
   }
@@ -960,7 +1022,7 @@ export class Game {
       if (this.learnerMove === 'graduated') {
         track('learner_graduated', this.rounds, 'auto');
         saveFlag(CONFIG.CAP_KEY);
-        this.mosquito.cap = true;
+        this.mosquito.cap = !CONFIG.COSMETICS; // with COSMETICS the cap is an outfit (src/progress.js)
         // The normal game has the noise meter Small small never had: show its hint again.
         this.noiseHintSeen = false;
         saveFlag(CONFIG.NOISE_HINT_KEY, null);
@@ -1398,7 +1460,8 @@ export class Game {
     const dh = ASSETS.mosquito_dazed.frameH * (dw / ASSETS.mosquito_dazed.frameW);
     const dr = { x: (W - dw) / 2, y: 270 - 24 - dh, w: dw, h: dh };
     drawAsset(ctx, 'mosquito_dazed', dr);
-    if (this.mosquito.cap) drawCapOn(ctx, 'mosquito_dazed', dr);
+    if (this.mosquito.wear.length) drawWear(ctx, 'mosquito_dazed', dr, this.mosquito.wear);
+    else if (this.mosquito.cap) drawCapOn(ctx, 'mosquito_dazed', dr);
     this.drawText(ctx, this.headline(), W / 2, 290, 32, '#ff6b5b');
     if (this.gameOverLine) this.drawText(ctx, this.gameOverLine, W / 2, 328, 18, '#ffe7c2');
     this.drawText(ctx, `Bites: ${this.score}`, W / 2, 380, 28);

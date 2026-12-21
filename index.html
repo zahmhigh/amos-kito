@@ -71,6 +71,42 @@
       </div>
     </section>
 
+    <!-- Phase 2.3 (COSMETICS, MISSIONS; src/progress.js): the wardrobe and
+         this week's missions, opened from two small buttons on the title screen. -->
+    <div id="title-extras" class="title-extras" data-ui hidden>
+      <button id="open-wardrobe" class="pill" type="button" hidden></button>
+      <button id="open-missions" class="pill" type="button" hidden></button>
+    </div>
+    <section id="wardrobe" class="paper-panel" data-ui hidden role="dialog" aria-labelledby="wr-title">
+      <span class="tape l" aria-hidden="true"></span><span class="tape r" aria-hidden="true"></span>
+      <button class="close" type="button" aria-label="Close">&times;</button>
+      <h2 id="wr-title" class="pp-title"></h2>
+      <canvas class="wr-amos" width="300" height="150" aria-hidden="true"></canvas>
+      <p class="wr-total"></p>
+      <div class="wr-slots"></div>
+      <p class="wr-next"></p>
+      <div class="wr-keep">
+        <p class="wr-lost"></p>
+        <p class="wr-code-text"></p>
+        <p class="wr-code" hidden></p>
+        <button class="link-btn wr-show-code" type="button" hidden></button>
+        <button class="link-btn wr-restore-open" type="button"></button>
+        <form class="wr-restore" autocomplete="off" hidden>
+          <input type="text" maxlength="14" placeholder="XXXX-XXXX-XX" autocapitalize="characters" spellcheck="false" aria-label="Recovery code">
+          <button type="submit">Restore</button>
+        </form>
+        <p class="wr-msg" role="status"></p>
+      </div>
+    </section>
+    <section id="missions" class="paper-panel" data-ui hidden role="dialog" aria-labelledby="ms-title">
+      <span class="tape l" aria-hidden="true"></span><span class="tape r" aria-hidden="true"></span>
+      <button class="close" type="button" aria-label="Close">&times;</button>
+      <h2 id="ms-title" class="pp-title"></h2>
+      <ol class="ms-list"></ol>
+      <p class="ms-stamp"></p>
+      <p class="ms-reset"></p>
+    </section>
+
     <!-- Title screen: "add to home screen" note, a paper like the wall notice (src/home.js).
          Its words are in CONFIG.HOME_PROMPT. -->
     <section id="home-note" class="home-note" data-ui hidden role="dialog" aria-labelledby="home-note-text">
@@ -111,6 +147,10 @@
           <p class="breakdown" hidden></p>
           <p class="best"></p>
           <p class="learner-note" hidden></p>
+          <div class="progress-line" hidden>
+            <p class="pl-text"></p>
+            <button class="link-btn pl-wear" data-act="wear" hidden></button>
+          </div>
           <p class="daily-rank" hidden></p>
           <p class="daily-story" hidden></p>
           <button class="link-btn beat-btn" data-act="beat" hidden></button>
@@ -145,6 +185,7 @@
       </section>
       <img class="amos" data-ui src="assets/sprites/mosquito_dazed.webp" alt="" width="240" height="119">
       <img class="amos-cap" data-ui src="assets/images/cap_graduation_dazed.webp" alt="" width="64" height="109" hidden>
+      <canvas class="amos-wear" data-ui width="560" height="318" aria-hidden="true" hidden></canvas>
     </div>
 
     <div id="board-backdrop" data-ui hidden></div>
@@ -192,6 +233,7 @@
         <li><b>Your scores</b>, with the time you set them.</li>
         <li><b>A hashed IP address</b>, only to stop cheating and spam: to limit how often scores and names can be sent, and in a log of refused scores. We never store the address itself.</li>
         <li><b>Daily Room tries.</b> If you fly the Daily Room, your browser makes up a second random key, only for the game (not the device ID below). We keep a scrambled (hashed) copy of it with each day's try: the room, when you started and finished, your score, whether you flew it Small small, and your name if you have one. That is how we keep it to one official try a day and rank today's board.</li>
+        <li><b>A copy of your outfits.</b> If you have a name on the leaderboard, we keep your total Bites, the days you've played, the outfits you've unlocked and the ones you wear, so a recovery code can bring them back on a new phone. We keep only a scrambled (hashed) copy of the code.</li>
         <li><b>An anonymous device ID.</b> The first time you play, your phone makes up a random number. It isn't linked to your name or IP address. With it we count, per day: visits, rounds played and their scores, new bests, taps on Share and shares sent, names saved, and whether you used the "add to home screen" note. That tells us how many people play and come back. Nothing else goes with it.</li>
       </ul>
       <h3>What we don't keep</h3>
@@ -199,7 +241,7 @@
         <li>No email, no phone number, no password.</li>
         <li>No ads, no outside analytics service, and no tracking across other sites. The counts above stay in our own database.</li>
       </ul>
-      <p>Your best score, your name, your key, the Daily Room key and the device ID also sit in this browser's storage on your phone. Clearing the browser's data removes them from your phone, and you start again with a new device ID.</p>
+      <p>Your best score, your name, your key, the Daily Room key, your outfits and missions, and the device ID also sit in this browser's storage on your phone. Clearing the browser's data removes them from your phone, and you start again with a new device ID.</p>
       <h3>Remove your name</h3>
       <p>Email <a href="mailto:banjezamai@gmail.com?subject=Amos%20Kito%3A%20remove%20my%20name">banjezamai@gmail.com</a> with the name you used, and we'll delete it and its scores.</p>
     </section>

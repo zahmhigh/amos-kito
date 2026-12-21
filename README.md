@@ -72,6 +72,9 @@ src/
   course.js       each mode's numbers: speed, gap size, spacing, gap heights, the difficulty ramp
   rng.js          seeded random streams for rooms everyone flies alike (Daily Room, Beat my round)
   daily.js        the Daily Room: today's try, its gameplay key, retries, share text, stamps
+  progress.js     Phase 2.3: the versioned save, total Bites, outfit unlocks, weekly missions
+  outfits.js      outfit art (and placeholders) and drawing them over Amos
+  wardrobe.js     the wardrobe, missions panel and the game over card's progress line
   guide.js        the guided first flight's words, guide line and flap arc
   learner.js      Small small mode: who is offered it, moving between its levels
   nepa.js         power event, lighting, fan gusts, wind lines, banners
@@ -364,6 +367,77 @@ All against the local stack (the Worker on a SQLite stand-in for D1, with a mova
 - **The same course on a phone and a computer**: 300 seconds of pairs and the NEPA timings generated on Edge as a desktop and as an Android phone (touch, 3x pixels, mobile user agent) match exactly, and a practice flight on the phone lays out like the computer's official flight.
 - The Phase 2.1 checks: 47/47 with the switch off.
 
+## Phase 2.3: outfits and weekly missions (`COSMETICS`, `MISSIONS`)
+
+Every Bite a player earns adds to a lifetime total that is never spent, and the total unlocks outfits for Amos. Three weekly missions add bonus Bites to the same total. Each sits behind its own switch in [`src/config.js`](src/config.js), **both off by default**: `COSMETICS` (the total, outfits, the wardrobe, the server copy and recovery code) and `MISSIONS` (the weekly missions). With both off the game plays exactly as before: nothing is saved, and the buttons, card line and outfits stay hidden. The words and numbers are in `CONFIG.OUTFITS`, `CONFIG.WARDROBE`, `CONFIG.MISSION_POOL`, `CONFIG.MISSION_REWARD` and `CONFIG.MISSIONS_TEXT`. The code is in [`src/progress.js`](src/progress.js) (the save, awards, missions), [`src/outfits.js`](src/outfits.js) (outfit art and drawing), [`src/wardrobe.js`](src/wardrobe.js) (the screens) and the Worker.
+
+### Outfits
+
+| Unlocked by | Item | Slot | Art |
+| --- | --- | --- | --- |
+| Graduating from Small small | Graduation cap | Head | `cap_graduation.webp`, `cap_graduation_dazed.webp` |
+| 25 total Bites | Face cap | Head | `face_cap.webp`, `face_cap_dazed.webp` |
+| 100 total Bites | Green-and-white kit | Body | `kit_green.webp`, `kit_green_dazed.webp` |
+| 250 total Bites | Aso-oke fila | Head | `fila.webp`, `fila_dazed.webp` |
+| 500 total Bites | Dark shades | Face | placeholder |
+| 1,000 total Bites | Gold chain | Neck | placeholder |
+| 5,000 total Bites | Crown | Head | placeholder |
+| 7 days played | Ankara bandana | Head | placeholder |
+| 30 days played | Headphones | Head | placeholder |
+| 100 days played | Golden wings | Wings | placeholder |
+
+- **Drawn exactly like the graduation cap.** Each outfit is a small image whose top-left sits at a fixed spot in the base image's own pixels: one `mosquito_fly.png` frame (128 x 109, the same spot on all four frames) when flying, `mosquito_dazed.webp` (480 x 238) on the dazed still. It is scaled and turned with Amos wherever he appears: in flight, on the game over card, in the wardrobe and on the share poster. The spots are `fly` and `dazed` in `CONFIG.OUTFITS`, e.g. the face cap at (66, 23) flying and (228, 46) dazed.
+- **Placeholder art.** Items with `file: null` are drawn in code at their size and place (black shades, a gold chain, a crown, a red bandana, headphones, a golden glow behind the wings). To add real art, put the two WebP files in `assets/images/`, set `file` and the `x, y, w, h` for each, and nothing else changes. The golden wings will need a recoloured copy of the whole wing-flap strip, as the plan says; the glow stands in for now.
+- **Slots.** One item per slot. Head items (graduation cap, face cap, fila, crown, bandana, headphones) replace each other. Slots are drawn wings, body, neck, face, head, so a hat always sits on top.
+- **Never a hitbox.** Outfits are only drawn; the hitbox code never sees them.
+- **The graduation cap** becomes a wardrobe item with `COSMETICS` on. It still goes straight on at graduation (if the head is free) and can be swapped like any other. With `COSMETICS` off it works exactly as in Phase 2.1.
+- **Days played** are days (Lagos time) with a finished round, in any mode.
+
+### The wardrobe and the card
+
+- **Title screen.** Two small buttons under the window: **Amos wardrobe** (with a red dot when there's something new) and **Missions · 1/3**.
+- **Amos wardrobe** shows Amos flapping in what he wears, the total ("312 total Bites · 9 days played"), one row per slot with **None** and each item, locked items as dark outlines with what they need ("5,000 Bites", "7 days"), and the exact distance to the next one ("7 Bites to the face cap"). Tap an item to wear it, tap it again (or None) to take it off. Under that: "Your outfits live in this browser. Clearing its data loses them.", and the recovery code (below).
+- **The game over card** shows one progress line, in this order: a new unlock ("New outfit: Face cap! Mosquito don become chairman!") with **Wear now**; else a mission finished in that round ("Mission done: Score 10 Bites in one round · +25 Bites"); else the distance to the next outfit. Dazed Amos on the card wears his outfits.
+- **The share poster** shows his outfits, and a gold frame when all three of the week's missions are done.
+
+### Weekly missions
+
+Every Monday at midnight, Lagos time (the weekly board's reset), everyone gets the same three missions: one easy (+25 Bites), one medium (+50), one hard (+100), picked from `CONFIG.MISSION_POOL` by the week number. They track themselves; there's nothing to claim. Bonus Bites go to the outfit total only, never to a round's score or a board. The pool is the plan's twelve, and none asks the player to wake Oga or dodge a swat.
+
+- **What counts.** "In one round" missions and Quiet mosquito count normal, practice, challenge and Daily Room rounds, not Small small or the guided flight. Quiet mosquito counts the Bites reached before Oga first shouts "Who dey there?!". "Beat your weekly best twice" counts normal rounds that beat this week's best after the first. The Daily Room missions count official flights only, and are left out of the pool while `DAILY_ROOM` is off. "Top 10 of the Today board" counts the rank the board gave when the flight was posted.
+- **Small small players** see one mission of their own, "Reach the next Small small level" (+50).
+- **Missions panel** (from the title screen): each mission with its tier, reward, a progress bar and "4 / 10"; then "Finish any two for this week's stamp. All three put a gold frame on your share poster." Two done shows "This week's stamp: earned!".
+- Each finished mission sends the `mission_done` counter (n: Bites awarded, label: the mission id), so missions almost nobody finishes (or almost everybody does) can be swapped out. Unlocks send `cosmetic_unlocked`, and wearing an item sends `cosmetic_worn`. All three were already on the Worker's list.
+
+### The save: no award twice
+
+- **One versioned save**, `amoskito.progress`, with `v: 1`. An older save is brought up to date by the steps in `UPGRADES` in `src/progress.js` (none yet); a save from a newer version of the game is never overwritten.
+- **Every award has a key**: `welcome`, `r:<round id>` for a round's Bites, `m:<week>:<mission id>` for a mission. The total is the sum of the awards, so giving one again changes nothing. A round's award holds the most Bites that round reached and is written as the round goes, so **a refresh mid-round keeps the Bites already earned**, and the round's end only tops it up. A round left open (refresh, closed tab) is closed on a later load, after 30 seconds, and its day counted then. Awards older than two weeks are folded into one number to keep the save small.
+- **Two tabs** can't overwrite each other: every change reads the save, changes it and writes it back at once.
+- **Welcome credit.** Existing players get a one-time credit equal to their saved best when the save is first made, since their past totals can't be rebuilt.
+- **Debug rounds** (D, N or W keys) add nothing past the moment a key was pressed.
+
+### Server copy and recovery code
+
+For players with a name, the game copies their total, days played, unlocks and worn outfits to the server after rounds and wardrobe changes (`POST /api/progress`, with their key). The server keeps the higher total and days and every unlock either side has, so a copy can never lower progress (and two phones played at once keep the higher total, not the sum).
+
+**Show my recovery code** in the wardrobe gets a 10-character code (`XXXX-XXXX-XX`, no I, O, 0 or 1) from `POST /api/progress/code`; the server keeps only its hash, and a new code replaces the old one. On a new phone, **Got a code from another phone?** takes the code (any case, dashes or spaces) to `POST /api/progress/recover`, which gives that phone its own key for the same name and sends back the progress copy. The old phone's key keeps working. Wrong codes are refused and logged (`bad_code`); after 10 tries an hour a network must wait. Players without a name are told: "Put a name on the leaderboard and we keep a copy, with a recovery code for a new phone."
+
+[`migrations/0007_progress.sql`](migrations/0007_progress.sql) only adds two tables: `progress` (player, total, days, unlocks, worn, code hash, time) and `player_keys` (extra keys a recovery code gave out). **Apply it to the live database before deploying a Worker with `COSMETICS` on.** The privacy note now lists the copy of a player's outfits.
+
+### Tests run
+
+Against the local stack, Edge at 360x640 (`p23.mjs` and `autopilot23.mjs` in the test tools):
+
+- **Hitboxes and play unchanged with every outfit on.** 20 calm and 20 frantic autopilot rounds on the live game (main) and on this branch with the switches off, and on, wearing each of the six head items in turn with every other slot filled. Every run gave the same scores, crashes, frame counts and the same hitbox at every frame. Each outfit drawn flying, dazed and flashing leaves the hitbox as it was.
+- **Placement.** The face cap, fila and kit land exactly at the given spots, scaled with Amos, flying and dazed, and at the same spot on all four wing-flap frames; the graduation cap where it was.
+- **No award twice.** The welcome credit once over reloads; a round ended, noted or reloaded again adds nothing; each mission pays once a week; two tabs add up; a newer save is left alone and a save missing fields keeps its Bites.
+- **Refresh mid-round.** Bites flown so far are kept after a reload, once; a mission reached before the refresh pays once; the round is closed (and the day counted) on a later load; a refresh while dying keeps the round.
+- **The Monday rollover.** Sunday 23:58 Lagos a mission pays; at Monday 00:01 the missions start from zero, a round flown over midnight counts in the new week with its Bites topped up (not added twice), last week's awards stay and this week's mission pays under its own key. Missions change from week to week and the reset is Monday 12am Lagos.
+- **Missions.** Each of the 13 counts the right thing (Small small and guided rounds don't count for score missions); none asks to wake Oga; the stamp at two and the gold frame at three.
+- **Server copy and recovery code.** A named player gets a code; a new phone gets the name, total, unlocks and outfits back with it; the old phone still works; a lower copy never lowers the server's; junk values are cleaned; wrong codes are refused and then limited; no name, no copy.
+- **Flags off:** a whole round writes no save and shows nothing new.
+
 ## Sound
 
 The buzz, snoring, distant generator, fan, light switch, bulb flicker, power cut, crash thud and the swat's whoosh and clap are all synthesised in code with the Web Audio API, so there are no sound licences to track. Sound starts on the first tap, as browsers require.
@@ -448,7 +522,7 @@ Removal requests go to banjezamai@gmail.com, the contact email in the privacy no
 To remove a player who asks, delete their scores, then their name:
 
 ```powershell
-npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM rejections WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM daily_tries WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM players WHERE name = 'Their Name'"
+npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM rejections WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM daily_tries WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM progress WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM player_keys WHERE player_id = (SELECT id FROM players WHERE name = 'Their Name'); DELETE FROM players WHERE name = 'Their Name'"
 ```
 
 The device ID isn't linked to a name, so there's nothing in `events` to delete for a removal request.
@@ -492,7 +566,7 @@ npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE pl
 
 **Recording mode** (`?record=1`) leaves out the HTML screens, so promo clips keep the canvas-drawn game over screen. It also sends no usage counters, counts no sessions and never shows the home screen note.
 
-If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing. Phase 2 adds three, and they only add columns or tables: `0004_event_details.sql` (the counters' mode, gaps, cause, first session), `0005_run_rules.sql` (each run's mode and rules version) and `0006_daily_room.sql` (the Daily Room's tries). Apply each before deploying the Worker that uses it, or saving counters, starting rounds or the Daily Room will fail:
+If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing. Phase 2 adds four, and they only add columns or tables: `0004_event_details.sql` (the counters' mode, gaps, cause, first session), `0005_run_rules.sql` (each run's mode and rules version), `0006_daily_room.sql` (the Daily Room's tries) and `0007_progress.sql` (the outfits' server copy and recovery keys). Apply each before deploying the Worker that uses it, or saving counters, starting rounds or the Daily Room will fail:
 
 ```powershell
 npx wrangler d1 migrations apply amos-kito --remote

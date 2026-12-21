@@ -2,6 +2,7 @@
 // an offscreen canvas and saved as a JPEG under CONFIG.CARD_MAX_BYTES.
 
 import { CONFIG } from './config.js';
+import { loadOutfits, drawWear } from './outfits.js';
 
 const W = CONFIG.CARD_W;
 const H = CONFIG.CARD_H;
@@ -128,11 +129,14 @@ function drawAnkara(ctx, tile) {
 // label: '' for the normal game; "Small small" or "Practice" puts a ribbon
 // across the mugshot's corner, so a learner's card never passes for a ranked one.
 // room (DAILY_ROOM): the Daily Room's number; stamps "ROOM #12" on the mugshot.
-export async function drawCard({ name, score, newBest, label = '', cap = false, room = 0 }) {
+// wear (COSMETICS): outfit ids Amos wears, in drawing order (src/outfits.js).
+// gold (MISSIONS): all three of this week's missions done: a gold frame.
+export async function drawCard({ name, score, newBest, label = '', cap = false, room = 0, wear = [], gold = false }) {
   const [[tile, amos], , capImg] = await Promise.all([
     loadImages(),
     loadFonts(),
-    cap ? loadImage('assets/images/cap_graduation_dazed.webp').catch(() => null) : null,
+    cap && !wear.length ? loadImage('assets/images/cap_graduation_dazed.webp').catch(() => null) : null,
+    wear.length ? loadOutfits() : null,
   ]);
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -144,6 +148,12 @@ export async function drawCard({ name, score, newBest, label = '', cap = false, 
   drawPaper(ctx);
   drawAnkara(ctx, tile);
 
+  if (gold) {
+    // All three missions this week: a gold frame round the poster.
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 30;
+    ctx.strokeRect(30, STRIP + 22, W - 60, H - 2 * STRIP - 44);
+  }
   // Double rule framing the poster.
   ctx.strokeStyle = INK;
   ctx.lineWidth = 6;
@@ -164,7 +174,9 @@ export async function drawCard({ name, score, newBest, label = '', cap = false, 
   const ah = aw * (amos.height / amos.width);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(amos, box.x + 20, box.y + (box.h - ah) / 2, aw, ah);
-  if (capImg) {
+  if (wear.length) {
+    drawWear(ctx, 'mosquito_dazed', { x: box.x + 20, y: box.y + (box.h - ah) / 2, w: aw, h: ah }, wear);
+  } else if (capImg) {
     // Graduation cap: top-left at (204, -6) in the dazed image's pixels.
     const k = aw / amos.width;
     ctx.drawImage(capImg, box.x + 20 + 204 * k, box.y + (box.h - ah) / 2 - 6 * k, capImg.width * k, capImg.height * k);

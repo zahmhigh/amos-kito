@@ -67,6 +67,8 @@ const RATE_LIMITS = {
   namePerIp: [30, 3600],
   runPerIp: [120, 60],
   dailyPerIp: [120, 60],
+  progressPerPlayer: [30, 60],
+  recoverPerIp: [10, 3600],
   eventsPerDevice: [20, 60],
   eventsPerDeviceDay: [500, 86400],
 };
@@ -204,7 +206,111 @@ async function route(request, env, url) {
   if (p === '/api/daily/start' && m === 'POST') return dailyStart(request, env);
   if (p === '/api/daily/submit' && m === 'POST') return dailySubmit(request, env);
   if (p === '/api/daily/abandon' && m === 'POST') return dailyAbandon(request, env);
+  if (p === '/api/progress' && m === 'POST') return syncProgress(request, env);
+  if (p === '/api/progress/code' && m === 'POST') return newRecoveryCode(request, env);
+  if (p === '/api/progress/recover' && m === 'POST') return recoverProgress(request, env);
   throw new HttpError(404, 'not_found', 'Not found');
+}
+
+// ---- Phase 2.3: progress copies and recovery codes ----
+
+const PROGRESS = {
+  MAX_TOTAL: 10000000,
+  MAX_DAYS: 100000,
+  MAX_UNLOCKED: 40,
+  SLOTS: ['head', 'face', 'neck', 'body', 'wings'],
+  CODE_ALPHABET: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', // no I, O, 0 or 1
+  CODE_LENGTH: 10,                                    // 50 bits, shown as XXXX-XXXX-XX
+};
+const OUTFIT_ID_RE = /^[a-z_]{1,24}$/;
+
+function cleanCopy(body) {
+  const int = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0);
+  const unlocked = Array.isArray(body.unlocked)
+    ? [...new Set(body.unlocked.filter((id) => typeof id === 'string' && OUTFIT_ID_RE.test(id)))].slice(0, PROGRESS.MAX_UNLOCKED)
+    : [];
+  const worn = {};
+  if (body.worn && typeof body.worn === 'object') {
+    for (const slot of PROGRESS.SLOTS) {
+      const id = body.worn[slot];
+      if (typeof id === 'string' && OUTFIT_ID_RE.test(id)) worn[slot] = id;
+    }
+  }
+  return { total: int(body.total, PROGRESS.MAX_TOTAL), days: int(body.days, PROGRESS.MAX_DAYS), unlocked, worn };
+}
+
+function rowCopy(row) {
+  if (!row) return { total: 0, days: 0, unlocked: [], worn: {}, code: false };
+  return { total: row.total, days: row.days, unlocked: JSON.parse(row.unlocked), worn: JSON.parse(row.worn), code: !!row.code_hash };
+}
+
+function normalCode(code) {
+  return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+// POST /api/progress { total, days, unlocked, worn } (named players): keep the
+// higher total and days and every unlock; the worn outfits are the latest sent.
+async function syncProgress(request, env) {
+  const player = await playerFromAuth(request, env, true);
+  if (!(await allow(env, `progress:${player.id}`, RATE_LIMITS.progressPerPlayer))) {
+    throw new HttpError(429, 'rate', 'Slow down a little');
+  }
+  const sent = cleanCopy(await readJson(request));
+  const row = await env.DB.prepare('SELECT * FROM progress WHERE player_id = ?').bind(player.id).first();
+  const had = rowCopy(row);
+  const merged = {
+    total: Math.max(had.total, sent.total),
+    days: Math.max(had.days, sent.days),
+    unlocked: [...new Set([...had.unlocked, ...sent.unlocked])].slice(0, PROGRESS.MAX_UNLOCKED),
+    worn: sent.worn,
+  };
+  await env.DB.prepare(
+    `INSERT INTO progress (player_id, total, days, unlocked, worn, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (player_id) DO UPDATE SET total = excluded.total, days = excluded.days,
+       unlocked = excluded.unlocked, worn = excluded.worn, updated_at = excluded.updated_at`,
+  ).bind(player.id, merged.total, merged.days, JSON.stringify(merged.unlocked), JSON.stringify(merged.worn), Date.now()).run();
+  return json({ progress: { ...merged, code: had.code } });
+}
+
+// POST /api/progress/code: a new recovery code for this player. Only its hash
+// is kept, so the old code stops working and this one is shown once.
+async function newRecoveryCode(request, env) {
+  const player = await playerFromAuth(request, env, true);
+  if (!(await allow(env, `progress:${player.id}`, RATE_LIMITS.progressPerPlayer))) {
+    throw new HttpError(429, 'rate', 'Slow down a little');
+  }
+  const a = crypto.getRandomValues(new Uint8Array(PROGRESS.CODE_LENGTH));
+  const raw = [...a].map((b) => PROGRESS.CODE_ALPHABET[b % PROGRESS.CODE_ALPHABET.length]).join('');
+  const now = Date.now();
+  await env.DB.prepare(
+    `INSERT INTO progress (player_id, code_hash, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT (player_id) DO UPDATE SET code_hash = excluded.code_hash, updated_at = excluded.updated_at`,
+  ).bind(player.id, await sha256(`code:${raw}`), now).run();
+  return json({ code: `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}` });
+}
+
+// POST /api/progress/recover { code }: the name and progress on a new phone.
+// The phone gets a key of its own; the old phone's key keeps working.
+async function recoverProgress(request, env) {
+  const ip = await ipKey(request);
+  if (!(await allow(env, `recover:ip:${ip}`, RATE_LIMITS.recoverPerIp))) {
+    await reject(env, { reason: 'rate_recover', ip });
+    throw new HttpError(429, 'rate', 'Too many tries. Wait an hour and try again.');
+  }
+  const body = await readJson(request);
+  const code = normalCode(body.code);
+  if (code.length !== PROGRESS.CODE_LENGTH) throw new HttpError(400, 'code', 'That code doesn’t look right. It has 10 letters and numbers.');
+  const row = await env.DB.prepare(
+    'SELECT pr.*, p.name FROM progress pr JOIN players p ON p.id = pr.player_id WHERE pr.code_hash = ?',
+  ).bind(await sha256(`code:${code}`)).first();
+  if (!row) {
+    await reject(env, { reason: 'bad_code', ip });
+    throw new HttpError(404, 'code', 'No player has that code. Check it and try again.');
+  }
+  const token = randomId(32);
+  await env.DB.prepare('INSERT INTO player_keys (key_hash, player_id, created_at) VALUES (?, ?, ?)')
+    .bind(await sha256(token), row.player_id, Date.now()).run();
+  return json({ token, player: { name: row.name }, progress: rowCopy(row) });
 }
 
 // ---- Helpers ----
@@ -258,8 +364,13 @@ async function playerFromAuth(request, env, required) {
     if (required) throw new HttpError(401, 'auth', 'Sign in again');
     return null;
   }
-  const row = await env.DB.prepare('SELECT id, name FROM players WHERE key_hash = ?')
-    .bind(await sha256(token)).first();
+  const hash = await sha256(token);
+  let row = await env.DB.prepare('SELECT id, name FROM players WHERE key_hash = ?').bind(hash).first();
+  if (!row) {
+    // A key a recovery code gave to another phone (Phase 2.3).
+    row = await env.DB.prepare('SELECT p.id, p.name FROM player_keys k JOIN players p ON p.id = k.player_id WHERE k.key_hash = ?')
+      .bind(hash).first();
+  }
   if (!row && required) throw new HttpError(401, 'auth', 'Sign in again');
   return row || null;
 }

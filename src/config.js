@@ -463,6 +463,101 @@ export const CONFIG = {
     OLD: 'That challenge was made with an older version of the game. Here’s a fresh room.',
   },
 
+  // ===================================================================
+  // --- Phase 2.3: progress (README "Cosmetics" and "Weekly missions") ---
+  // Each off by default. With both off the game plays exactly as before.
+  COSMETICS: false,         // total Bites, outfits, the wardrobe, the server copy and recovery code
+  MISSIONS: false,          // three weekly missions (their bonus Bites go to the same total)
+  PROGRESS_KEY: 'amoskito.progress', // the versioned save (src/progress.js)
+  // Outfits. Each is drawn exactly like the graduation cap: a small image
+  // whose top-left sits at (x, y) in one mosquito_fly.png frame (128 x 109,
+  // the same on all four frames; Amos's eye centre is at 86.5, 47), and a
+  // second image for the dazed still (mosquito_dazed.webp, 480 x 238), both
+  // at the base image's pixel scale. file: null draws placeholder art in code
+  // until the real art is supplied. Outfits never change any hitbox.
+  // unlock: { bites } total Bites, { days } days played, { grad } graduating from Small small.
+  OUTFIT_SLOTS: ['wings', 'body', 'neck', 'face', 'head'], // drawing order: a hat always sits on top
+  OUTFITS: {
+    gradcap: { name: 'Graduation cap', slot: 'head', unlock: { grad: true }, line: 'You don graduate!',
+      fly: { file: 'assets/images/cap_graduation.webp', x: 60, y: 20, w: 54, h: 26 },
+      dazed: { file: 'assets/images/cap_graduation_dazed.webp', x: 204, y: -6, w: 127, h: 218 } },
+    facecap: { name: 'Face cap', slot: 'head', unlock: { bites: 25 }, line: 'Mosquito don become chairman!',
+      fly: { file: 'assets/images/face_cap.webp', x: 66, y: 23, w: 35, h: 21 },
+      dazed: { file: 'assets/images/face_cap_dazed.webp', x: 228, y: 46, w: 103, h: 130 } },
+    kit: { name: 'Green-and-white kit', slot: 'body', unlock: { bites: 100 }, line: 'Super Mosquito!',
+      fly: { file: 'assets/images/kit_green.webp', x: 54, y: 42, w: 27, h: 22 },
+      dazed: { file: 'assets/images/kit_green_dazed.webp', x: 193, y: 104, w: 85, h: 53 } },
+    fila: { name: 'Aso-oke fila', slot: 'head', unlock: { bites: 250 }, line: 'Owambe ready!',
+      fly: { file: 'assets/images/fila.webp', x: 72, y: 21, w: 29, h: 25 },
+      dazed: { file: 'assets/images/fila_dazed.webp', x: 251, y: 19, w: 119, h: 107 } },
+    shades: { name: 'Dark shades', slot: 'face', unlock: { bites: 500 }, line: 'Cool mosquito.',
+      fly: { file: null, x: 77, y: 41, w: 22, h: 10 },
+      dazed: { file: null, x: 288, y: 96, w: 80, h: 32 } },
+    chain: { name: 'Gold chain', slot: 'neck', unlock: { bites: 1000 }, line: 'Big man things.',
+      fly: { file: null, x: 63, y: 50, w: 17, h: 12 },
+      dazed: { file: null, x: 246, y: 116, w: 44, h: 30 } },
+    crown: { name: 'Crown', slot: 'head', unlock: { bites: 5000 }, line: 'Oba of mosquitoes!',
+      fly: { file: null, x: 75, y: 20, w: 25, h: 17 },
+      dazed: { file: null, x: 296, y: 34, w: 76, h: 52 } },
+    bandana: { name: 'Ankara bandana', slot: 'head', unlock: { days: 7 }, line: 'Seven days of bites!',
+      fly: { file: null, x: 74, y: 29, w: 27, h: 13 },
+      dazed: { file: null, x: 296, y: 66, w: 74, h: 34 } },
+    headphones: { name: 'Headphones', slot: 'head', unlock: { days: 30 }, line: 'Thirty days. Amos dey vibe.',
+      fly: { file: null, x: 73, y: 25, w: 30, h: 26 },
+      dazed: { file: null, x: 290, y: 46, w: 86, h: 80 } },
+    wings: { name: 'Golden wings', slot: 'wings', unlock: { days: 100 }, line: 'A hundred days! Golden wings.',
+      fly: { file: null, x: 16, y: 4, w: 56, h: 42 },
+      dazed: { file: null, x: 58, y: 26, w: 196, h: 104 } },
+  },
+  WARDROBE: {
+    TITLE: 'Amos wardrobe',
+    NONE: 'None',
+    SLOTS: { head: 'Head', face: 'Face', neck: 'Neck', body: 'Body', wings: 'Wings' },
+    TO_NEXT: '{n} Bites to the {item}',
+    DAYS_TO_NEXT: '{n} more {days} to the {item}',
+    UNLOCKED: 'New outfit: {item}!',
+    WEAR: 'Wear now',
+    WEARING: 'Wearing it',
+    LOST: 'Your outfits live in this browser. Clearing its data loses them.',
+    SAVE_NAME: 'Put a name on the leaderboard and we keep a copy, with a recovery code for a new phone.',
+    CODE: 'Recovery code',
+    CODE_HELP: 'Write it down. Type it on a new phone to get your name and outfits back.',
+    RESTORE: 'Got a code from another phone?',
+  },
+  // Weekly missions (MISSIONS). New ones every Monday at midnight, Lagos time:
+  // one easy, one medium, one hard, picked from these pools by the week
+  // number. None ever asks the player to wake Oga.
+  MISSION_REWARD: { easy: 25, medium: 50, hard: 100 },
+  MISSION_POOL: {
+    easy: [
+      { id: 'daily_3', text: 'Play the Daily Room on 3 days', goal: 3, daily: true },
+      { id: 'score_10', text: 'Score 10 Bites in one round', goal: 10 },
+      { id: 'nepa_1', text: 'Survive one NEPA event', goal: 1 },
+      { id: 'clothes_30', text: 'Pass 30 clothes lines this week', goal: 30 },
+    ],
+    medium: [
+      { id: 'score_20', text: 'Score 20 Bites in one round', goal: 20 },
+      { id: 'beat_week_2', text: 'Beat your weekly best twice', goal: 2 },
+      { id: 'nepa_2', text: 'Survive NEPA twice in one round', goal: 2 },
+      { id: 'days_5', text: 'Play on 5 days this week', goal: 5 },
+    ],
+    hard: [
+      { id: 'quiet_15', text: 'Quiet mosquito: score 15 without waking Oga', goal: 15 },
+      { id: 'score_35', text: 'Score 35 Bites in one round', goal: 35 },
+      { id: 'daily_15', text: 'Score 15 in the Daily Room', goal: 15, daily: true },
+      { id: 'top_10', text: 'Finish in the top 10 of the Today board once', goal: 1, daily: true },
+    ],
+  },
+  // Small small players see one mission of their own instead.
+  MISSION_LEARNER: { id: 'learner_level', text: 'Reach the next Small small level', goal: 1, tier: 'medium' },
+  MISSIONS_TEXT: {
+    TITLE: 'This week’s missions',
+    DONE: 'Mission done: {text} · +{n} Bites',
+    STAMP: 'Finish any two for this week’s stamp. All three put a gold frame on your share poster.',
+    RESETS: 'New missions Monday, 12am Lagos time',
+    TIERS: { easy: 'Easy', medium: 'Medium', hard: 'Hard' },
+  },
+
   // --- Storage ---
   BEST_KEY: 'amoskito.best',
   VETERAN_KEY: 'amoskito.scored5',  // set once a round reaches NOTICE_UNTIL_BITES

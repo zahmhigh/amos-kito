@@ -11,6 +11,8 @@ import { makeCard } from './sharecard.js';
 import { HomePrompt } from './home.js';
 import { shareMessage, legacyCopy } from './game.js';
 import { getImage } from './sprites.js';
+import { progress } from './progress.js';
+import { ProgressUi } from './wardrobe.js';
 import { daily, dailyShareText, storyLine, summaryLine, recapLine, untilText } from './daily.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -90,6 +92,8 @@ export class Ui {
     this.beatBanner = $('#beat-banner');
     this.dailyCard = null; // the result card's Daily Room round, while it shows
     if (CONFIG.DAILY_ROOM) this.initDaily();
+    // Phase 2.3: the wardrobe and weekly missions (COSMETICS, MISSIONS).
+    this.prog = progress.on ? new ProgressUi(this, game) : null;
     // Guided first flight (GUIDED_FLIGHT): Skip intro on its title screen,
     // How to fly on the title screen afterwards.
     this.skipIntro = $('#skip-intro');
@@ -105,6 +109,7 @@ export class Ui {
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!this.privacy.hidden) this.privacy.hidden = true;
+      else if (this.prog && this.prog.open()) this.prog.close();
       else if (!this.board.hidden) this.closeBoard();
     });
   }
@@ -132,7 +137,7 @@ export class Ui {
     const how = s === 'title' && this.board.hidden && !intro && !!CONFIG.GUIDED_FLIGHT && !!this.game.lesson;
     if (this.howToFly.hidden === how) this.howToFly.hidden = !how;
     if (CONFIG.DAILY_ROOM) {
-      const tile = s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.game.challenge;
+      const tile = s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.game.challenge && !(this.prog && this.prog.open());
       if (this.dailyTile.hidden === tile) this.dailyTile.hidden = !tile;
       if (s !== 'title' && !this.commit.hidden) this.commit.hidden = true;
       const banner = (s === 'title' || s === 'ready') && this.board.hidden && !!this.game.challenge && this.game.roundMode === 'challenge';
@@ -144,6 +149,9 @@ export class Ui {
             .replace('{name}', c.name || CONFIG.BEAT.FRIEND).replace('{score}', fmt(c.score));
         }
       }
+    }
+    if (this.prog) {
+      this.prog.sync(s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.home.open());
     }
     this.home.sync();
   }
@@ -169,7 +177,7 @@ export class Ui {
 
   // True while the leaderboard covers the game, so stray keys don't restart it.
   blocking() {
-    return !this.board.hidden || !this.privacy.hidden || !this.commit.hidden;
+    return !this.board.hidden || !this.privacy.hidden || !this.commit.hidden || (!!this.prog && this.prog.open());
   }
 
   // ---- The Daily Room (DAILY_ROOM) ----
@@ -357,6 +365,8 @@ export class Ui {
       label: r.assist ? CONFIG.LEARNER.LABEL : '',
       cap: !!this.game.mosquito.cap,
       room: r.room,
+      wear: this.game.mosquito.wear.slice(),
+      gold: progress.weekDone().gold,
     };
     let file = null;
     try {
@@ -433,7 +443,7 @@ export class Ui {
   // Daily Room round), challengeResult ("You beat Zamai by 4!"), canChallenge.
   showGameOver({ score, best, newBest, line, headline, run, ranked = true, label = '', tip = false,
     breakdown = '', offer = false, learnerMove = null, level = 0,
-    daily: dailyRound = null, challengeResult = '', canChallenge = false }) {
+    daily: dailyRound = null, challengeResult = '', canChallenge = false, progress: news = null }) {
     this.run = run;
     this.score = score;
     this.label = label;
@@ -511,6 +521,7 @@ export class Ui {
       lineEl.classList.remove('tip');
     }
 
+    if (this.prog) this.prog.gameOver(news);
     this.over.hidden = false;
     this.lockButtons();
     this.shareImg = null;
@@ -581,6 +592,7 @@ export class Ui {
     else if (act === 'beat') this.shareBeat();
     else if (act === 'share') this.shareCard(btn.closest('.newbest') ? 'new_best' : 'game_over');
     else if (act === 'board') this.openBoard();
+    else if (act === 'wear' && this.prog) this.prog.wearNow(btn);
     else if (act === 'learn-yes') {
       this.game.acceptLearner();
       $('.offer', this.card).hidden = true;
@@ -665,6 +677,7 @@ export class Ui {
       // A Daily Room round has no run to post: the name goes on today's board.
       const run = this.dailyCard ? null : await this.run;
       const d = await online.register(name, run, this.dailyCard ? 0 : this.score);
+      if (this.prog) this.prog.pushCopy();
       track('name_saved', null, 'game_over');
       this.shareImg = null;
       this.cardBlob().catch(() => {}); // the card now carries the name
@@ -814,8 +827,10 @@ export class Ui {
       newBest: !!this.game.newBest,
       label: this.label === CONFIG.LEARNER.LABEL ? this.label : '',
       cap: !!this.game.mosquito.cap,
+      wear: this.game.mosquito.wear.slice(),
+      gold: progress.weekDone().gold,
     };
-    const key = `${info.name}|${info.score}|${info.newBest}|${info.label}|${info.cap}`;
+    const key = `${info.name}|${info.score}|${info.newBest}|${info.label}|${info.cap}|${info.wear}|${info.gold}`;
     if (!this.shareImg || this.shareImg.key !== key) {
       const promise = makeCard(info);
       this.shareImg = { key, promise };
@@ -915,6 +930,7 @@ export class Ui {
     btn.disabled = true;
     try {
       await online.claimName(name);
+      if (this.prog) this.prog.pushCopy();
       track('name_saved', null, 'board');
       input.blur();
       input.value = '';

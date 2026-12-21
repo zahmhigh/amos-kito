@@ -139,6 +139,28 @@ export const online = {
     return this.register(name, null, 0);
   },
 
+  // COSMETICS: the server's copy of this player's progress (src/progress.js).
+  // Sends ours; the server keeps the higher total and every unlock, and
+  // sends back what it has.
+  syncProgress(copy) {
+    return api('/api/progress', { method: 'POST', body: copy, auth: true });
+  },
+
+  // A new recovery code for this player (the old one stops working).
+  newRecoveryCode() {
+    return api('/api/progress/code', { method: 'POST', body: {}, auth: true });
+  },
+
+  // Type a recovery code from another phone: this browser takes on that
+  // name, and gets the progress copy back.
+  async recover(code) {
+    const d = await api('/api/progress/recover', { method: 'POST', body: { code } });
+    this.player = { token: d.token, name: d.player.name };
+    store(PLAYER_KEY, this.player);
+    store(WEEK_KEY, null);
+    return d;
+  },
+
   forget() {
     this.player = null;
     store(PLAYER_KEY, null);

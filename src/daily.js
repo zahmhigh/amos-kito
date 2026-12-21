@@ -411,6 +411,7 @@ export class Daily {
         body: { token: r.token, nonce: r.nonce, score: r.score, gaps: r.gaps },
       });
       Object.assign(r, { state: 'submitted', rank: d.rank, total: d.total, assist: d.assist, posting: false, error: '' });
+      if (this.onRank) this.onRank(d.rank); // MISSIONS: the top-10 mission
       this.nonce = null;
       track('daily_end', r.score, 'submitted');
     } catch (e) {
