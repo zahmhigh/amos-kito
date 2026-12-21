@@ -6,6 +6,7 @@
 //
 //   course  obstacle pairs: where each gap sits, bedpost or coil
 //   nepa    NEPA timing, how long the light stays, which way the gusts start
+//   tricky  which pairs are tricky obstacles, and how each one moves (Phase 2.4)
 //
 // Nothing a player does draws from these streams, and nothing visual does
 // (wind lines, game over lines and sound still use Math.random), so the
@@ -38,6 +39,7 @@ export function roomStreams(seed) {
     seed: seed >>> 0,
     course: mulberry32(mix(seed, 'course')),
     nepa: mulberry32(mix(seed, 'nepa')),
+    tricky: mulberry32(mix(seed, 'tricky')), // Phase 2.4: which pairs are tricky, and their timing
   };
 }
 

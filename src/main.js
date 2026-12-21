@@ -55,7 +55,7 @@ if (CONFIG.DAILY_ROOM && ui) {
     const seed = seedFromText(s);
     const score = /^\d{1,6}$/.test(sc || '') ? Number(sc) : -1;
     if (seed !== null && score >= 0) {
-      if (Number(v) === CONFIG.COURSE_VERSION) {
+      if (Number(v) === CONFIG.courseVersion()) {
         const name = (q.get('n') || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
         game.setChallenge({ seed, score, name });
       } else {
@@ -147,6 +147,9 @@ window.addEventListener('keydown', (e) => {
     game.debugNepa(); // debug: trigger the NEPA event now
   } else if (e.code === 'KeyW') {
     game.debugSwat(); // debug: the sleeper swats now
+  } else if (/^Digit[1-5]$/.test(e.code)) {
+    // debug: this tricky obstacle is the next pair (1 line, 2 net, 3 bat, 4 gecko, 5 spray)
+    game.debugTricky(CONFIG.TRICKY.ORDER[Number(e.code.slice(5)) - 1]);
   }
 });
 

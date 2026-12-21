@@ -375,7 +375,7 @@ export class ProgressUi {
     const wear = this.game.mosquito.wear;
     // Golden wings: the gold dazed still in place of the plain one.
     const amos = $('#over .amos');
-    const file = dazedFile(wear);
+    const file = dazedFile(wear, this.game.crispy); // crispy after a bat death (Phase 2.4)
     if (!amos.src.endsWith(file)) amos.src = file;
     c.hidden = !wear.length;
     $('#over .amos-cap').hidden = true;

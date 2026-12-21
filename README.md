@@ -15,6 +15,7 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 - **NEPA brings light.** Every so often the power comes back. The bulb flickers, someone shouts "Up NEPA!", the room lights up, the sleeper half-wakes and the fan blows gusts that push Amos up and down. Survive until the power cuts again ("NEPA Took Light!") for **+3 Bites**. The first time it happens, a hint says "Fan dey blow! Hold am steady." for 2 seconds, once ever.
 - **Flap gently.** Every flap is noise, and noise wakes the sleeping man. His mood shows in a small bubble above his head: "Zzz", then "Hmm...", then "Who dey there?!" (he opens his eyes). Push him too far and he swats: a band across the room at Amos's height pulses red, the shadow of his two hands slides in to frame it, then the hands clap shut on it. Be out of that band when they meet, or *Dem don slap you!* See [Noise and the swat](#noise-and-the-swat).
 - After your first 20 Bites, the game speeds up and the gaps narrow as your score climbs.
+- **Tricky obstacles** come after 20 Bites: a clothes line that sways, a torn mosquito net, an electric mosquito bat, a wall gecko (agama) and Oga's insecticide spray. Each one warns you first. See [Phase 2.4](#phase-24-tricky-obstacles-after-20-bites-tricky_).
 - After a crash, tap **Fly again** to restart. It's always in the same spot, so you can tap it without looking. **Share score** sends your score to friends, and **Leaderboard** opens the board.
 - Beat your best and a **New best!** strip appears above your score, with its own **Share score** button (which then replaces the small one next to **Leaderboard**, so there's only ever one).
 - **Leaderboard.** Each time you set a new best without a name, the game asks for one to put on the board. Once you have a name, every new best posts itself. There are two boards: **This week** (starts over every Monday, 12am Lagos time) and **All time**. The trophy on the title screen opens them too.
@@ -28,8 +29,9 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 | D | Debug: show hitboxes |
 | N | Debug: start the NEPA power event now |
 | W | Debug: the sleeper swats now, at Amos's height (D shows the band) |
+| 1–5 | Debug: the next pair made is a tricky obstacle: 1 swaying line, 2 net, 3 bat, 4 gecko, 5 spray |
 
-Using D, N or W during a round makes it a debug round: it sets no best and posts no score.
+Using D, N, W or 1–5 during a round makes it a debug round: it sets no best and posts no score.
 
 ## Run it locally
 
@@ -69,6 +71,7 @@ src/
   game.js         states (title, ready, playing, paused, dying, game over), drawing, share text
   mosquito.js     Amos: flap, gravity, ceiling stop, drawing
   obstacles.js    obstacle pairs, scrolling, scoring
+  tricky.js       Phase 2.4: the tricky obstacles (which pairs, their timing, hitboxes and drawing)
   course.js       each mode's numbers: speed, gap size, spacing, gap heights, the difficulty ramp
   rng.js          seeded random streams for rooms everyone flies alike (Daily Room, Beat my round)
   daily.js        the Daily Room: today's try, its gameplay key, retries, share text, stamps
@@ -286,6 +289,11 @@ Under "You no see road?!", the game over screen shows a Pidgin line that matches
 | `general` | anything (mixed in with the group above) |
 | `lit` | anything while NEPA's light is on (used on its own) |
 | `swat` | the sleeper's swat (used on its own, light or not; the headline is "Dem don slap you!") |
+| `net` | the torn mosquito net |
+| `bat` | the electric mosquito bat (the headline is "E shock you abi?") |
+| `gecko` | the agama's tongue (the headline is "Agama eyes on you") |
+
+The swaying clothes line uses `clothes` or `bedpost`, by which half he hit.
 
 The game picks at random from the crash's group plus `general`. If the light was on when he crashed, it uses the `lit` group instead. It never shows the same line twice in a row while there's another to choose. Edit, add or remove lines freely; an empty group is fine.
 
@@ -330,7 +338,7 @@ Each 🦟 is 5 Bites, 💡 a NEPA event survived and 👋 a dodged swat, in the 
 
 ### Beat my round
 
-After a normal round, **Challenge a friend with this room** under the score shares a link, `amoskito.app/?r=<seed>.<score>.<course version>&n=<name>`. The friend's next round (after the guided flight, for a new player) replays that exact room, with a purple banner: "Zamai dey challenge you: beat 23 in the same room". After their round the card says "You beat Zamai by 4!" (or "Zamai still dey lead by 2!", or "Level with Zamai!"), and Fly again tries the same room again until **Back to the normal game**. Challenge rounds are unranked, because the room is known in advance; they're tagged "Challenge" and sent as mode `challenge`. A link made with another `COURSE_VERSION` isn't replayed (a fresh room instead, with a note). With `DAILY_ROOM` on, every normal round gets its own seed so that it can be challenged; nobody knows a seed before the round, so the weekly board is as fair as before.
+After a normal round, **Challenge a friend with this room** under the score shares a link, `amoskito.app/?r=<seed>.<score>.<course version>&n=<name>`. The friend's next round (after the guided flight, for a new player) replays that exact room, with a purple banner: "Zamai dey challenge you: beat 23 in the same room". After their round the card says "You beat Zamai by 4!" (or "Zamai still dey lead by 2!", or "Level with Zamai!"), and Fly again tries the same room again until **Back to the normal game**. Challenge rounds are unranked, because the room is known in advance; they're tagged "Challenge" and sent as mode `challenge`. A link made with another course version (`CONFIG.courseVersion()`: 1, or 2 with Phase 2.4's tricky obstacles) isn't replayed (a fresh room instead, with a note). With `DAILY_ROOM` on, every normal round gets its own seed so that it can be challenged; nobody knows a seed before the round, so the weekly board is as fair as before.
 
 **One change to the normal game with the switch on:** seeded rounds speed up by gaps cleared rather than by Bites, so they speed up a little later after NEPA and dodge bonuses. A milestone chime can come at 11 or 12 when a NEPA or dodge bonus jumps over 10; it plays on the step the score first reaches 10 or more, as it always has.
 
@@ -439,6 +447,70 @@ Against the local stack, Edge at 360x640 (`p23.mjs` and `autopilot23.mjs` in the
 - **Server copy and recovery code.** A named player gets a code; a new phone gets the name, total, unlocks and outfits back with it; the old phone still works; a lower copy never lowers the server's; junk values are cleaned; wrong codes are refused and then limited; no name, no copy.
 - **Flags off:** a whole round writes no save and shows nothing new.
 
+## Phase 2.4: tricky obstacles after 20 Bites (`TRICKY_*`)
+
+After 20 Bites some pairs are tricky obstacles. Each has its own switch in `config.js`, and all five are on. With all five off the game plays exactly as before. Their numbers are in `CONFIG.TRICKY`, and the code is [`src/tricky.js`](src/tricky.js).
+
+| Switch | Obstacle | From | What it does | How to get past |
+| --- | --- | --- | --- | --- |
+| `TRICKY_LINE` | Swaying clothes line | 20 Bites | A clothes-and-bedpost pair whose gap drifts up or down about 30 px as it crosses the room, then settles back where it was planned, 0.6 s before Amos reaches it | Fly the gap once it settles |
+| `TRICKY_NET` | Mosquito net with a hole | 25 | Fills the whole column, 68 px wide, with one torn hole as the gap | Through the hole |
+| `TRICKY_BAT` | Electric mosquito bat | 30 | Pivots just outside the gap's top-right corner, resting upright. It crackles and flickers for 1.3 s, sweeps down across the gap's exit and back (0.35 s each way), then rests about 1.6 s | Fly low: the racket never reaches the bottom 80 px of the gap |
+| `TRICKY_GECKO` | Wall gecko (agama) | 40 | Clings to the bottom obstacle's left side, head just under the gap. Two nods (1.2 s), then its tongue shoots up to the gap's top in 0.12 s, holds 0.25 s and pulls back | Don't be at its tongue when it strikes (see below) |
+| `TRICKY_SPRAY` | Insecticide spray | 50 | Oga's hand rises from below the floor between two pairs with a hiss (1.3 s), then a cloud puffs above the nozzle, grows for 0.4 s, drifts with the room and up for 3 s, and fades | Fly above the cloud. Inside it Amos is dizzy for 2 s: flaps at half strength, a wobble and circling stars, and "Who spray this one?". The cloud never kills; the hand and can are solid |
+
+All the art is 2x and drawn at half size. The net stacks `net_tile_top` from its top torn edge (`net_top_edge`, its bottom 22.5 px into the gap) up to the ceiling, and `net_tile_bottom` from its bottom torn edge down to the floor; `net_band` (the net's two side threads, no hitbox) is stretched between the edges. The bat turns on the end of its handle (0, 104), with its racket head at (229, 102). The gecko's feet (x = 74) sit on the bedpost's side, and its tongue (pink `#F06E8C`, 4 px, dark outline, round sticky tip) comes from its mouth (27, 6). Oga's forearm is stretched to the floor below the hand image. The swaying line and the gecko always stand on a bedpost.
+
+**Fairness.** These rules from the plan are enforced in code and checked at every frame by the tests:
+
+- Never in Small small or a guided flight, never during NEPA, and never two in a row: three ordinary pairs follow each tricky one, so at most one pair in four is tricky. A tricky pair is only made while NEPA is idle, and NEPA waits until Amos has passed every tricky pair. No swat starts while Amos is passing one, or close enough that its clap could come as he does.
+- Every tricky pair's gap is at least 170 px (this overrides the plan's 150 for the net).
+- While a round's first pair of each kind is on its way, the speed holds at the 20-Bite level and gaps at the 20-Bite size (190 px). The speed now eases to each new value instead of jumping.
+- Every timed hazard warns at least 1.2 s **on screen** before it can hurt: the warning only starts once the part that warns is in view.
+- A moving gap settles at least 0.5 s before Amos reaches it.
+- No hitbox is bigger than what's drawn. The net: the solid net above and below the hole, 4 px in from each side. The bat: an ellipse inside the racket head, only while it sweeps. The gecko: the tongue only, while it's out. The spray: the hand, can and forearm. Press **D** to see them all; the bat's head and the cloud are dashed while they can't act.
+- Amos can't slow down, so a hazard can't fill the gap at a random moment. The bat times its sweep to when Amos reaches it, and always leaves the bottom of the gap clear. Because he may have to stay low until he's past the racket, the gap after a bat is never more than 10 px higher.
+
+**The gecko.** Amos sits about 250 px from the right edge, so from the moment the gecko's head comes on screen he reaches its tongue in about 1.5 s at 160 px/s. Two nods (1.2 s) plus the tongue going out and holding (0.37 s) don't fit in that, so the tongue can't strike in front of him without breaking the 1.2 s rule. When there isn't time, it strikes just after he's past, a near miss. That's at every speed after 20 Bites, so as specified the gecko never kills. If it should, the tongue's timing or the warning rule has to give.
+
+**First meeting.** The first time a player meets the net, bat, gecko or spray, a small card under the score says what to do ("New wahala: torn net. Pass for the hole.", and so on) for 3 s. Each shows once ever on that phone (`amoskito.wahala` in localStorage).
+
+**Deaths.** `round_end` reports `line`, `net`, `bat`, `gecko` or `spray` (the Worker accepts them). A bat death says "E shock you abi?" with a zap instead of the thud, and burns Amos: `mosquito_dazed_crispy.webp` (`mosquito_dazed_gold_crispy.webp` with golden wings) replaces the dazed still in the spin, in the room, on the game over card and on the share card. It has the same size and layout, so outfits still fit. A gecko death says "Agama eyes on you". A net death keeps "You no see road?!".
+
+**Seeded rooms.** Which pairs are tricky, and how each moves, come from the room's own `tricky` stream (`src/rng.js`) and the fixed game step, so the Daily Room and Beat my round lay out the same for everyone. With any tricky switch on, `CONFIG.courseVersion()` is 2 (the Worker's `DAILY.COURSE` is 2 as well). Beat my round links made before this version (`.1`) aren't replayed, and a Daily Room try from a page that hasn't reloaded is refused with "needs the latest version". Because today's room lays out differently from the moment this goes live, deploy it just after midnight Lagos time.
+
+### Tests run
+
+Against the local stack, Edge at 360x640, in the test tools (`ap24.mjs`, `fair24.mjs`, `misc24.mjs`, `shots24.mjs`):
+
+- **Autopilot, reaching 50 Bites.** 60 rounds each (4 seeds × 15). The *skilled* pilot reads the warnings (low under a crackling bat, high past a nodding gecko, over a cloud); *calm* aims at the gap centre and ignores them.
+
+  | Pilot | Tricky obstacles | Reached 50 | Mean | Median |
+  | --- | --- | --- | --- | --- |
+  | skilled | off | 75% | 65.8 | 71 |
+  | skilled | on | 70% | 68.4 | 74 |
+  | calm | off | 62% | 72.1 | 71 |
+  | calm | on | 52% | 59.4 | 50 |
+
+  The skilled pilot met 321 tricky pairs and died at none of them.
+- **Deaths by obstacle and score band** (calm pilot, obstacles on, 60 rounds):
+
+  | Score | bat | clothes | swat |
+  | --- | --- | --- | --- |
+  | 0–19 | 0 | 0 | 0 |
+  | 20–29 | 0 | 1 | 5 |
+  | 30–39 | 1 | 5 | 5 |
+  | 40–49 | 12 | 0 | 0 |
+  | 50–74 | 2 | 6 | 3 |
+  | 75+ | 8 | 8 | 4 |
+
+  No deaths at the line, net, gecko or spray. The skilled pilot's 60 rounds ended only at the clothes (54) and swats (6).
+- **Fairness, every frame** (16 rounds, skilled and calm): every warning was at least 1.2 s on screen (bat 28, gecko 18, spray 20); every line settled at least 0.5 s early (45); three ordinary pairs after every tricky one (150); every tricky gap at least 170 (155); nothing tricky ahead during NEPA (36,899 frames); no swat started near one (47); speed and gaps held for each introduction; after a bat the next gap never rose more than 10 px.
+- **Elsewhere:** no tricky obstacles in six Small small rounds (levels 1–3, up to 71 gaps) or the guided first flight (74 gaps); each card once ever, even after a reload; one voice line per cloud; dizzy flaps half as strong; a pilot that flies into the cloud and then flies normally never crashed in the next pairs (21 clouds); one switch on gives only that obstacle; the same seed gives the same pairs whatever `Math.random` does.
+- **Switches off:** 20 calm and 20 frantic rounds give the same scores, crashes, frame counts and hitbox at every frame as main.
+- **Earlier suites:** the Phase 2.3 checks 48/48, the Daily Room screens 55/55 and its API 40/40 (with course version 2), the Phase 2.1 checks 47/47.
+- **Screenshots** of each obstacle's warning and active moment, the net with a 170 px gap, a dizzy Amos, and crispy Amos on the game over card and share card.
+
 ## Sound
 
 The buzz, snoring, distant generator, fan, light switch, bulb flicker, power cut, crash thud and the swat's whoosh and clap are all synthesised in code with the Web Audio API, so there are no sound licences to track. Sound starts on the first tap, as browsers require.
@@ -454,6 +526,8 @@ Amos's buzz copies a real mosquito: a whine at its wingbeat pitch (about 520 Hz)
 The `BUZZ_*` values in `config.js` tune all of this. To use a real recording instead, set `AUDIO_FILES.buzzLoop` to a short mosquito clip that loops seamlessly. It keeps the zips, swoops, filtering and volume.
 
 The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`, and for Phase 2.1 `tick`, `chime`, `chimeBig`, `rooster`) replaces the synthesised version. Phase 2.1 adds four voice lines: `shakeBody` ("Shake body!"), `graduated` ("You don graduate!"), `eNoCatchAm` ("E no catch am!") and `ogaDonTire` ("Oga don tire"), which isn't played anywhere yet. A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
+
+Phase 2.4 adds three voice lines: `eShockYouAbi` ("E shock you abi?", a bat death), `agamaEyesOnYou` ("Agama eyes on you", a gecko death; `TRICKY.GECKO.VOICE` switches to the shorter take, `agamaEyesOnYouShort`) and `whoSprayThisOne` ("Who spray this one?", once per spray cloud Amos flies into). Its effects are synthesised: the bat's `crackle` warning and `zap` (a bat death plays it in place of the crash thud), the spray's `hiss`, and the gecko's `nod` and `tongue`.
 
 The game shows every voice line as text too, so it stays clear with the sound off.
 
@@ -635,7 +709,7 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | mode | `mode` | `classic` (the normal game), `guided` (guided first flight), `learner` (Small small), `practice` (the guided opening replayed after crashes, or a Daily Room practice), `daily` (the Daily Room's official flight), `challenge` (Beat my round), and later `chill` | both |
 | first session | `first_session` | `1` in the device's first session, else `0` | both |
 | gaps cleared | `gaps` | obstacle pairs passed: the score without NEPA or dodge bonuses | `round_end` |
-| what killed Amos | `cause` | `floor`, `clothes`, `bedpost`, `coil`, `smoke` (the coil's smoke), `swat` | `round_end` |
+| what killed Amos | `cause` | `floor`, `clothes`, `bedpost`, `coil`, `smoke` (the coil's smoke), `swat`, and from Phase 2.4 `line` (the swaying clothes line), `net`, `bat`, `gecko` and `spray` (Oga's hand and can; the cloud itself never kills) | `round_end` |
 
 **Phase 2 counters.** These are allowed by the Worker and listed in [`src/track.js`](src/track.js) now; each is only sent once its feature exists and is switched on.
 

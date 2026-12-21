@@ -45,6 +45,7 @@ export class Noise {
 
   reset() {
     this.enabled = true;
+    this.hold = false;          // Phase 2.4: set while Amos is near a tricky obstacle
     this.meter = 0;
     this.peak = 0;              // highest meter level this round (sent with round_end)
     this.sinceFlap = Infinity;
@@ -108,6 +109,7 @@ export class Noise {
         ev.ended = true;
       }
     } else if (this.meter >= 100
+      && !this.hold // Phase 2.4: no swat starts while Amos is passing a tricky obstacle
       && this.roundT >= CONFIG.SWAT_GRACE_START_S
       && this.roundT - this.lastSwatEnd >= CONFIG.SWAT_COOLDOWN_S) {
       this.startSwat(amosY);

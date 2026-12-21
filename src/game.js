@@ -15,7 +15,8 @@ import { ASSETS, drawAsset, drawCapOn, drawThumb, boxesOverlap, hasImage } from 
 import { roomStreams, newSeed, seedToText } from './rng.js';
 import { daily } from './daily.js';
 import { progress, newRoundId, setClock } from './progress.js';
-import { loadOutfits, loadGold, wornList, drawWear, spriteFor } from './outfits.js';
+import { loadOutfits, loadGold, wornList, drawWear, dazedKey } from './outfits.js';
+import { boxInEllipse } from './tricky.js';
 
 const W = CONFIG.WIDTH;
 const H = CONFIG.HEIGHT;
@@ -226,7 +227,8 @@ export class Game {
     const level = this.isDailyMode() ? (this.learner.on ? this.learner.level : 0) : this.learner.level;
     this.course = makeCourse(this.roundMode, level, streams ? { rand: streams.course, byGaps: true } : {});
     this.mosquito.reset();
-    this.obstacles.reset(this.course);
+    this.obstacles.reset(this.course, streams ? streams.tricky : undefined);
+    this.obstacles.trickyAllowed = () => this.nepa.state === 'idle'; // Phase 2.4: never during NEPA
     this.nepa.reset(streams ? streams.nepa : undefined);
     this.official = false;     // flying today's one official Daily try
     this.story = [];           // the shared result's emoji story: 🦟 per 5 Bites, 💡 NEPA, 👋 dodge
@@ -253,6 +255,11 @@ export class Game {
     this.roosterDone = false;
     this.dawnT = 0;            // 0..1: the window's dawn, from 100 Bites (GAME_FEEL)
     this.tip = '';             // CRASH_TIPS: the game over card's tip
+    this.crispy = false;       // Phase 2.4: a bat death burns Amos (the crispy dazed sprite)
+    this.crashTop = false;     // the crash was into a top obstacle
+    this.dizzyT = 0;           // Phase 2.4: seconds left dizzy from the spray cloud
+    this.mosquito.dizzy = 0;
+    this.wahala = null;        // Phase 2.4: the first-meeting card on screen { kind, t }
     this.learnerMove = null;   // 'down' | 'up' | 'graduated' after a Small small round
     this.offer = false;        // the Small small offer is on the game over card
     this.score = 0;
@@ -342,7 +349,7 @@ export class Game {
   challengeLink() {
     if (this.roundSeed === null || (this.roundMode !== 'classic' && this.roundMode !== 'challenge')) return '';
     const name = (online.player && online.player.name) || '';
-    const q = `r=${seedToText(this.roundSeed)}.${this.score}.${CONFIG.COURSE_VERSION}`;
+    const q = `r=${seedToText(this.roundSeed)}.${this.score}.${CONFIG.courseVersion()}`;
     return `${CONFIG.SHARE_URL}?${q}${name ? `&n=${encodeURIComponent(name)}` : ''}`;
   }
 
@@ -518,7 +525,8 @@ export class Game {
   }
 
   flap() {
-    this.mosquito.flap();
+    // Phase 2.4: dizzy from the spray, flaps are at half strength.
+    this.mosquito.flap(this.dizzyT > 0 ? CONFIG.TRICKY.SPRAY.DIZZY_FLAP : 1);
     this.guide.onFlap(this.mosquito);
     audio.flap();
     this.noise.flap(this.mosquito.x, this.mosquito.y); // every flap wakes Oga a little
@@ -545,6 +553,13 @@ export class Game {
     if (this.state !== 'playing') return;
     this.debugRound = true;
     this.nepa.trigger();
+  }
+
+  // Debug (keys 1-5): this tricky obstacle is the next pair made.
+  debugTricky(kind) {
+    if (this.state !== 'playing' || !this.course.trickyOn()) return;
+    this.debugRound = true;
+    this.obstacles.tricky.force = kind;
   }
 
   // Debug (W key): the sleeper swats now, at Amos's height.
@@ -583,6 +598,10 @@ export class Game {
         const before = this.score;
         // +3 when the light cuts. A seeded room's first light waits for gaps
         // cleared, not Bites, so a dodge bonus can't move it.
+        // Phase 2.4: NEPA waits while a tricky obstacle is ahead; no swat
+        // starts if its clap could come while Amos passes one.
+        this.nepa.hold = this.obstacles.trickyPending();
+        this.noise.hold = this.obstacles.trickyNear(this.obstacles.speed * (CONFIG.SWAT_WARNING_S + CONFIG.SWAT_CLAP_S));
         const bonus = this.nepa.update(dt, this.roundSeed !== null ? this.obstacles.passedCount : this.score);
         m.update(dt, this.nepa.gust()); // gusts move position, not flap speed
         this.obstacles.setBites(this.score); // difficulty ramp
@@ -590,6 +609,7 @@ export class Game {
         this.score += passed + bonus;
         this.nepaBites += bonus;
         if (passed) this.onPassed();
+        this.noteTricky(dt);
         this.guide.update(dt, this.obstacles);
         const ev = this.updateNoise(dt);
         this.noteFirsts();
@@ -612,6 +632,7 @@ export class Game {
 
       case 'dying':
         this.updateDeath(dt);
+        if (this.wahala) this.wahala.t -= dt;
         break;
 
       default:
@@ -650,6 +671,49 @@ export class Game {
     }
     if (ev.ended) track('swat_dodged'); // the clap closed without him in it
     return ev;
+  }
+
+  // Phase 2.4: the tricky obstacles' sounds, first-meeting cards and the spray cloud.
+  noteTricky(dt) {
+    for (const e of this.obstacles.takeEvents()) {
+      if (e.sound) audio.play(e.sound);
+      if (e.seen) this.meetWahala(e.seen);
+    }
+    if (this.wahala) {
+      this.wahala.t -= dt;
+      if (this.wahala.t <= 0) this.wahala = null;
+    }
+    const S = CONFIG.TRICKY.SPRAY;
+    this.dizzyT = Math.max(0, this.dizzyT - dt);
+    const cloud = this.obstacles.cloudAt(this.mosquito.hitbox);
+    if (cloud) {
+      this.dizzyT = S.DIZZY_S;
+      if (!cloud.voiced) {
+        cloud.voiced = true;
+        audio.play(CONFIG.TRICKY.VOICES.spray);
+      }
+    }
+    this.mosquito.dizzy = this.dizzyT;
+  }
+
+  // A tricky obstacle's first-meeting card, once ever on this phone.
+  meetWahala(kind) {
+    if (!CONFIG.TRICKY.CARDS[kind]) return;
+    let met = [];
+    try {
+      met = JSON.parse(localStorage.getItem(CONFIG.WAHALA_KEY) || '[]');
+    } catch (e) {
+      met = [];
+    }
+    if (!Array.isArray(met)) met = [];
+    if (met.includes(kind)) return;
+    met.push(kind);
+    try {
+      localStorage.setItem(CONFIG.WAHALA_KEY, JSON.stringify(met));
+    } catch (e) {
+      // Storage blocked: the card shows again next visit.
+    }
+    this.wahala = { kind, t: CONFIG.TRICKY.CARD_S };
   }
 
   // Pairs cleared this step: the guided flight's moments, and what the course
@@ -824,10 +888,12 @@ export class Game {
   // Never the same line twice in a row when there's another to choose.
   pickGameOverLine(cause, lit) {
     const groups = CONFIG.GAME_OVER_LINES;
+    // The swaying line: the clothes or bedpost group, by which half he hit.
+    const group = cause === 'line' ? (this.crashTop ? 'clothes' : 'bedpost') : cause;
     let pool = cause === 'swat' ? (groups.swat || []).slice()
       : lit && groups.lit && groups.lit.length
       ? groups.lit.slice()
-      : [...(groups[cause] || []), ...(groups.general || [])];
+      : [...(groups[group] || []), ...(groups.general || [])];
     if (pool.length > 1) pool = pool.filter((l) => l !== this.lastLine);
     if (!pool.length) { this.gameOverLine = ''; return; }
     this.gameOverLine = pool[Math.floor(Math.random() * pool.length)];
@@ -836,6 +902,7 @@ export class Game {
 
   // What Amos hit this step: 'floor', 'clothes', 'bedpost', 'coil', 'swat' or
   // null. A hit on the coil's smoke is 'coil', with this.hitSmoke set.
+  // Phase 2.4: 'line', 'net', 'bat', 'gecko', or 'spray' (Oga's hand and can).
   checkHit() {
     const m = this.mosquito;
     this.hitSmoke = false;
@@ -853,6 +920,9 @@ export class Game {
         return b.key;
       }
     }
+    for (const e of this.obstacles.ellipses()) {
+      if (boxInEllipse(hb, e)) return e.key; // the bat's racket head, while it sweeps
+    }
     return null;
   }
 
@@ -861,6 +931,10 @@ export class Game {
     this.crashCause = cause;
     this.crashSmoke = cause === 'coil' && !!this.hitSmoke; // counted apart in round_end
     this.crashLit = this.nepa.isLit();
+    this.crashTop = !!this.hitTop;
+    this.crispy = cause === 'bat'; // Phase 2.4: burnt, from the spin to the share card
+    this.dizzyT = 0;
+    this.mosquito.dizzy = 0;
     this.state = 'dying';
     this.deathT = 0;
     this.mosquito.vy = 0;
@@ -871,9 +945,11 @@ export class Game {
     this.shake(CONFIG.SHAKE_PX, CONFIG.SHAKE_S);
     audio.stopVoices(); // cut any NEPA line so it doesn't talk over the crash line
     const swat = cause === 'swat';
-    if (!swat) audio.play('thud'); // a swat already made its clap
+    if (!swat) audio.play(cause === 'bat' ? 'zap' : 'thud'); // a swat already made its clap; the bat zaps
     audio.play('buzzFall');
-    audio.play(swat ? 'demDonSlapYou' : 'youNoSeeRoad', CONFIG.VOICE_AFTER_CRASH_S);
+    const T = CONFIG.TRICKY;
+    const voice = swat ? 'demDonSlapYou' : cause === 'bat' ? T.VOICES.bat : cause === 'gecko' ? T.GECKO.VOICE : 'youNoSeeRoad';
+    audio.play(voice, CONFIG.VOICE_AFTER_CRASH_S);
   }
 
   updateDeath(dt) {
@@ -1096,7 +1172,8 @@ export class Game {
   }
 
   headline() {
-    return this.crashCause === 'swat' ? 'Dem don slap you!' : 'You no see road?!';
+    if (this.crashCause === 'swat') return 'Dem don slap you!';
+    return CONFIG.TRICKY.HEADLINES[this.crashCause] || 'You no see road?!';
   }
 
   // ---- Draw ----
@@ -1134,7 +1211,9 @@ export class Game {
       if (!(dying && this.swatHold)) this.mosquito.draw(ctx, {
         flash: dying && this.deathT < flashS,
         dazed: dying && this.deathT >= flashS + CONFIG.DEATH_SPIN_S,
+        crispy: dying && this.crispy && this.deathT >= flashS, // a bat death: burnt from the spin on
       });
+      this.obstacles.drawClouds(ctx, { lit: this.nepa.isLit() }); // the spray cloud, over Amos
       // The hands go over Amos and the obstacles. A crash into something else
       // mid-swat takes them away; a swat death keeps the clap on screen.
       if (!dying || this.crashCause === 'swat') this.noise.drawHands(ctx);
@@ -1147,7 +1226,7 @@ export class Game {
       case 'title': this.drawTitle(ctx); break;
       case 'ready': this.drawScore(ctx); this.drawModeTag(ctx); this.drawHint(ctx, 'Tap to fly'); break;
       case 'playing':
-      case 'dying': this.drawScore(ctx); this.drawModeTag(ctx); this.drawNepaHud(ctx); this.drawGuideText(ctx); this.drawPopups(ctx); break;
+      case 'dying': this.drawScore(ctx); this.drawModeTag(ctx); this.drawNepaHud(ctx); this.drawGuideText(ctx); this.drawPopups(ctx); this.drawWahala(ctx); break;
       case 'paused': this.drawScore(ctx); this.drawModeTag(ctx); this.drawNepaHud(ctx); this.drawPaused(ctx); break;
       case 'gameover': this.drawGameOver(ctx); break;
       default: break;
@@ -1159,7 +1238,7 @@ export class Game {
       ctx.fillStyle = '#ff4d4d';
       ctx.font = 'bold 12px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('DEBUG (D) · N = NEPA · W = swat', 8, H - 10);
+      ctx.fillText('DEBUG (D) · N = NEPA · W = swat · 1-5 = tricky', 8, H - 10);
     }
   }
 
@@ -1349,6 +1428,28 @@ export class Game {
     }
   }
 
+  // Phase 2.4: "New wahala: ..." the first time each tricky obstacle comes on screen.
+  drawWahala(ctx) {
+    const c = this.wahala;
+    if (!c) return;
+    const [title, how] = CONFIG.TRICKY.CARDS[c.kind];
+    const age = CONFIG.TRICKY.CARD_S - c.t;
+    const y = 112; // just under the score, small, so it hides little of the room
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, c.t / 0.4, age / 0.15));
+    ctx.fillStyle = 'rgba(20,12,8,0.78)';
+    ctx.strokeStyle = '#ffb02e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(46, y - 20, W - 92, 46, 10);
+    else ctx.rect(46, y - 20, W - 92, 46);
+    ctx.fill();
+    ctx.stroke();
+    this.drawText(ctx, title, W / 2, y - 1, 16, '#ffb02e');
+    this.drawText(ctx, how, W / 2, y + 18, 14, '#ffe7c2');
+    ctx.restore();
+  }
+
   drawHint(ctx, text, y = 420) {
     const a = 0.6 + 0.4 * Math.sin(this.time * 5);
     ctx.globalAlpha = a;
@@ -1460,7 +1561,7 @@ export class Game {
     const dw = CONFIG.DAZED_GAMEOVER_W;
     const dh = ASSETS.mosquito_dazed.frameH * (dw / ASSETS.mosquito_dazed.frameW);
     const dr = { x: (W - dw) / 2, y: 270 - 24 - dh, w: dw, h: dh };
-    drawAsset(ctx, spriteFor('mosquito_dazed', this.mosquito.wear), dr);
+    drawAsset(ctx, dazedKey(this.mosquito.wear, this.crispy), dr);
     if (this.mosquito.wear.length) drawWear(ctx, 'mosquito_dazed', dr, this.mosquito.wear);
     else if (this.mosquito.cap) drawCapOn(ctx, 'mosquito_dazed', dr);
     this.drawText(ctx, this.headline(), W / 2, 290, 32, '#ff6b5b');
@@ -1528,6 +1629,7 @@ export class Game {
       }
       ctx.restore();
     }
+    this.obstacles.drawShapes(ctx); // the bat's head and the spray cloud (Phase 2.4)
     this.noise.drawBand(ctx);
     if (this.state !== 'gameover') {
       const hb = this.mosquito.hitbox;

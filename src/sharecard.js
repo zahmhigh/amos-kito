@@ -131,14 +131,15 @@ function drawAnkara(ctx, tile) {
 // room (DAILY_ROOM): the Daily Room's number; stamps "ROOM #12" on the mugshot.
 // wear (COSMETICS): outfit ids Amos wears, in drawing order (src/outfits.js).
 // gold (MISSIONS): all three of this week's missions done: a gold frame.
-export async function drawCard({ name, score, newBest, label = '', cap = false, room = 0, wear = [], gold = false }) {
-  const goldWings = dazedFile(wear) !== 'assets/sprites/mosquito_dazed.webp';
+// crispy (Phase 2.4): a bat death; the burnt dazed still.
+export async function drawCard({ name, score, newBest, label = '', cap = false, room = 0, wear = [], gold = false, crispy = false }) {
+  const goldWings = dazedFile(wear, crispy) !== 'assets/sprites/mosquito_dazed.webp';
   const [[tile, plain], , capImg, , goldImg] = await Promise.all([
     loadImages(),
     loadFonts(),
     cap && !wear.length ? loadImage('assets/images/cap_graduation_dazed.webp').catch(() => null) : null,
     wear.length ? loadOutfits() : null,
-    goldWings ? loadImage(dazedFile(wear)).catch(() => null) : null, // golden wings: the gold dazed still
+    goldWings ? loadImage(dazedFile(wear, crispy)).catch(() => null) : null, // golden wings and/or crispy: that dazed still
   ]);
   const amos = goldImg || plain;
   const canvas = document.createElement('canvas');

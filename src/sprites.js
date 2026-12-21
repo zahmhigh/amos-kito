@@ -64,6 +64,23 @@ export const ASSETS = {
     placeholder: [],
   },
 
+  // ---- Crispy Amos (Phase 2.4): the dazed still after a bat death, the
+  // same size and layout as mosquito_dazed, so outfits still fit ----
+  mosquito_dazed_crispy: {
+    file: 'assets/sprites/mosquito_dazed_crispy.webp',
+    frameW: 480, frameH: 238, frames: 1, fps: 0,
+    drawW: CONFIG.DAZED_ROOM_W, drawH: 238 * (CONFIG.DAZED_ROOM_W / 480),
+    outline: true,
+    placeholder: [{ x: 6, y: 18, w: 60, h: 14, color: '#2a1d14' }],
+  },
+  mosquito_dazed_gold_crispy: {
+    file: 'assets/sprites/mosquito_dazed_gold_crispy.webp',
+    frameW: 480, frameH: 238, frames: 1, fps: 0,
+    drawW: CONFIG.DAZED_ROOM_W, drawH: 238 * (CONFIG.DAZED_ROOM_W / 480),
+    outline: true, lazy: true,
+    placeholder: [],
+  },
+
   // ---- Graduation caps (Small small), drawn over Amos by drawCapOn ----
   // Pure decoration: never part of any hitbox. No placeholder: if a file
   // fails to load, Amos just goes without.
@@ -133,6 +150,70 @@ export const ASSETS = {
       { x: 2, w: 66, bottom: 16, h: 25, color: '#2f8a3a' },
       { x: 17, w: 38, bottom: 0, h: 16, color: '#666' },
     ],
+  },
+
+  // ---- Tricky obstacles (Phase 2.4, src/tricky.js). All art is 2x: drawn
+  // at half size. `dim`: a darkened copy for the dark room, no outline (the
+  // net's pieces tile edge to edge). `obstacle`: outlined, dark and lit. ----
+  net_tile_top: {
+    file: 'assets/images/net_tile_top.webp',
+    frameW: 136, frameH: 364, frames: 1, fps: 0, drawW: 68, drawH: 182, dim: true,
+    placeholder: [{ x: 0, y: 0, w: 68, h: 182, color: '#8a96a3' }],
+  },
+  net_top_edge: {
+    file: 'assets/images/net_top_edge.webp',
+    frameW: 136, frameH: 239, frames: 1, fps: 0, drawW: 68, drawH: 119.5, dim: true,
+    placeholder: [{ x: 0, y: 0, w: 68, h: 119.5, color: '#8a96a3' }],
+  },
+  net_band: {
+    file: 'assets/images/net_band.png',
+    frameW: 136, frameH: 4, frames: 1, fps: 0, drawW: 68, drawH: 2, dim: true,
+    placeholder: [{ x: 0, y: 0, w: 2, h: 2, color: '#8a96a3' }, { x: 66, y: 0, w: 2, h: 2, color: '#8a96a3' }],
+  },
+  net_bottom_edge: {
+    file: 'assets/images/net_bottom_edge.webp',
+    frameW: 136, frameH: 231, frames: 1, fps: 0, drawW: 68, drawH: 115.5, dim: true,
+    placeholder: [{ x: 0, y: 0, w: 68, h: 115.5, color: '#8a96a3' }],
+  },
+  net_tile_bottom: {
+    file: 'assets/images/net_tile_bottom.webp',
+    frameW: 136, frameH: 349, frames: 1, fps: 0, drawW: 68, drawH: 174.5, dim: true,
+    placeholder: [{ x: 0, y: 0, w: 68, h: 174.5, color: '#8a96a3' }],
+  },
+  bat_idle: {
+    file: 'assets/images/bat_idle.webp',
+    frameW: 300, frameH: 169, frames: 1, fps: 0, drawW: 150, drawH: 84.5, obstacle: true,
+    placeholder: [{ x: 0, y: 44, w: 70, h: 16, color: '#f2b300' }, { x: 74, y: 12, w: 76, h: 62, color: '#f2b300' }],
+  },
+  bat_zap: {
+    file: 'assets/images/bat_zap.webp',
+    frameW: 300, frameH: 169, frames: 1, fps: 0, drawW: 150, drawH: 84.5, obstacle: true,
+    placeholder: [{ x: 0, y: 44, w: 70, h: 16, color: '#f2b300' }, { x: 74, y: 12, w: 76, h: 62, color: '#9fe8ff' }],
+  },
+  gecko_rest: {
+    file: 'assets/images/gecko_rest.webp',
+    frameW: 91, frameH: 240, frames: 1, fps: 0, drawW: 45.5, drawH: 120, obstacle: true,
+    placeholder: [{ x: 0, y: 0, w: 30, h: 120, color: '#2a4fb0' }],
+  },
+  gecko_raised: {
+    file: 'assets/images/gecko_raised.webp',
+    frameW: 91, frameH: 240, frames: 1, fps: 0, drawW: 45.5, drawH: 120, obstacle: true,
+    placeholder: [{ x: 0, y: 0, w: 30, h: 120, color: '#2a4fb0' }],
+  },
+  gecko_open: {
+    file: 'assets/images/gecko_open.webp',
+    frameW: 91, frameH: 240, frames: 1, fps: 0, drawW: 45.5, drawH: 120, obstacle: true,
+    placeholder: [{ x: 0, y: 0, w: 30, h: 120, color: '#2a4fb0' }],
+  },
+  spray_hand: {
+    file: 'assets/images/spray_hand.webp',
+    frameW: 94, frameH: 363, frames: 1, fps: 0, drawW: 47, drawH: 181.5, obstacle: true,
+    placeholder: [{ x: 5, y: 55, w: 40, h: 70, color: '#e8eef5' }, { x: 15, y: 125, w: 20, h: 57, color: '#b5612f' }],
+  },
+  spray_cloud: {
+    file: 'assets/images/spray_cloud.webp',
+    frameW: 200, frameH: 141, frames: 1, fps: 0, drawW: 100, drawH: 70.5, dim: true,
+    placeholder: [{ x: 0, y: 0, w: 100, h: 70.5, color: 'rgba(150,220,120,0.7)' }],
   },
 
   // ---- Room (fixed, does not scroll) ----
@@ -304,6 +385,18 @@ function bakeObstacle(key, img) {
   litArt[key] = outlinedObstacle(img, scale);
 }
 
+// Tricky obstacles' net pieces and cloud: darkened for the dark room, no outline.
+function bakeDim(key, img) {
+  const dim = makeCanvas(img.width, img.height);
+  const x = dim.getContext('2d');
+  x.drawImage(img, 0, 0);
+  x.globalCompositeOperation = 'source-atop';
+  x.fillStyle = `rgba(0,0,0,${CONFIG.OBSTACLE_DARKEN})`;
+  x.fillRect(0, 0, dim.width, dim.height);
+  darkened[key] = dim;
+  litArt[key] = img;
+}
+
 const loading = {};
 
 // Load one asset (once). A file that fails to load keeps its coloured-box fallback.
@@ -316,6 +409,7 @@ export function loadAsset(key) {
         try {
           if (a.outline) bakeOutlined(key, img);
           if (a.obstacle) bakeObstacle(key, img);
+          if (a.dim) bakeDim(key, img);
           images[key] = img; // only once baked, so hasImage() means ready to draw
         } catch (e) {
           delete images[key]; // baking failed: fall back to boxes
@@ -497,6 +591,16 @@ export function drawObstacle(ctx, key, rect, cache, { lit = false, sway = 0 } = 
     // Top of the image at the rect's top; the base runs off the bottom.
     ctx.drawImage(img, x, rect.y, a.drawW, a.drawH);
   }
+}
+
+// Draw a tricky obstacle's art (Phase 2.4) into rect: lit or darkened like
+// the obstacles, or its placeholder boxes until it loads. src: { y, h }, a
+// band of the image (in its own pixels) to draw stretched into rect.
+export function drawArt(ctx, key, rect, { lit = false, src = null } = {}) {
+  const img = (lit ? litArt[key] : darkened[key]) || images[key];
+  if (!img) { if (!src) drawPlaceholder(ctx, key, rect); return; }
+  if (src) ctx.drawImage(img, 0, src.y, img.width, src.h, rect.x, rect.y, rect.w, rect.h);
+  else ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h);
 }
 
 // Draw an obstacle's tutorial thumbnail (its "thumb" crop) fitted inside box,

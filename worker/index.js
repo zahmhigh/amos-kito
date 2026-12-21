@@ -54,7 +54,7 @@ const RANKED_MODES = ['classic'];
 export const DAILY = {
   EPOCH: '2026-12-21',     // room #1 (a Monday)
   RULES: 2,                // DODGE_REWARD on
-  COURSE: 1,               // CONFIG.COURSE_VERSION
+  COURSE: 2,               // CONFIG.courseVersion(): 2 with Phase 2.4's tricky obstacles on
   MAX_ASSIST: 3,           // Small small levels
 };
 
@@ -113,7 +113,7 @@ const EVENT_FIELDS = {
   round_end: ['mode', 'first', 'gaps', 'cause'],
 };
 const MODES = ['classic', 'guided', 'learner', 'daily', 'practice', 'chill', 'challenge'];
-const CAUSES = ['floor', 'clothes', 'bedpost', 'coil', 'smoke', 'swat'];
+const CAUSES = ['floor', 'clothes', 'bedpost', 'coil', 'smoke', 'swat', 'line', 'net', 'bat', 'gecko', 'spray'];
 
 const MAX_SCORE = 100000;
 const RUN_TTL_MS = 6 * 3600 * 1000;  // unscored rounds older than this are cleaned up

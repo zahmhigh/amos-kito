@@ -42,7 +42,7 @@ export function loadOutfits() {
 // The golden wings' two sprites (about 90 KB): loaded only once they're worn
 // or the wardrobe shows them.
 export function loadGold() {
-  return Promise.all(['mosquito_gold', 'mosquito_dazed_gold'].map(loadAsset));
+  return Promise.all(['mosquito_gold', 'mosquito_dazed_gold', 'mosquito_dazed_gold_crispy'].map(loadAsset));
 }
 
 export function outfitArt(id, pose) {
@@ -67,9 +67,16 @@ export function spriteFor(base, ids) {
 }
 
 // The file of the dazed still to show (the game over card, the share poster).
-export function dazedFile(ids) {
-  const key = (ids || []).map((id) => CONFIG.OUTFITS[id].dazed.sprite).find(Boolean);
-  return ASSETS[key || 'mosquito_dazed'].file;
+export function dazedFile(ids, crispy = false) {
+  return ASSETS[dazedKey(ids, crispy)].file;
+}
+
+// Phase 2.4: the dazed still's sprite key. After a bat death (crispy) Amos is
+// burnt: the crispy copy, gold with golden wings. Same layout as mosquito_dazed.
+export function dazedKey(ids, crispy = false) {
+  const key = (ids || []).map((id) => CONFIG.OUTFITS[id].dazed.sprite).find(Boolean) || 'mosquito_dazed';
+  if (!crispy) return key;
+  return key === 'mosquito_dazed_gold' ? 'mosquito_dazed_gold_crispy' : 'mosquito_dazed_crispy';
 }
 
 // Draw the worn overlay items over `base` ('mosquito' or 'mosquito_dazed'),

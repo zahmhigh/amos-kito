@@ -58,6 +58,7 @@ export class Nepa {
   reset(stream = () => Math.random()) {
     this.stream = stream;
     this.enabled = true;     // off for part of a guided flight (src/course.js)
+    this.hold = false;       // Phase 2.4: set while a tricky obstacle is still ahead of Amos
     this.minBites = CONFIG.NEPA_FIRST_MIN_BITES; // Small small waits longer
     this.gustMult = 1;       // Small small: weaker gusts
     this.state = 'idle';
@@ -98,7 +99,8 @@ export class Nepa {
         this.idleT += dt;
         const clock = this.first ? this.roundT : this.idleT;
         const ready = !this.first || score >= this.minBites;
-        if (clock >= this.nextAt && ready) this.enter('flicker');
+        // Phase 2.4: never while Amos still has a tricky obstacle to pass.
+        if (clock >= this.nextAt && ready && !this.hold) this.enter('flicker');
         break;
       }
       case 'flicker':

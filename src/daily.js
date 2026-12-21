@@ -215,7 +215,7 @@ export class Daily {
         const info = await api('/api/daily');
         this.info = info;
         this.skew = info.now - Date.now();
-        this.error = info.rules !== CONFIG.rulesVersion() || info.course !== CONFIG.COURSE_VERSION ? 'rules' : null;
+        this.error = info.rules !== CONFIG.rulesVersion() || info.course !== CONFIG.courseVersion() ? 'rules' : null;
         await this.reconcile();
       } catch (e) {
         if (!this.info) this.error = 'offline';
@@ -280,7 +280,7 @@ export class Daily {
     if (this.rec && this.rec.state === 'issued' && this.rec.day === this.info.day && this.rec.token) return this.rec;
     const d = await api('/api/daily/claim', {
       method: 'POST',
-      body: { rules: CONFIG.rulesVersion(), course: CONFIG.COURSE_VERSION, assist },
+      body: { rules: CONFIG.rulesVersion(), course: CONFIG.courseVersion(), assist },
     });
     if (d.state === 'issued') {
       this.rec = { day: d.day, room: d.room, seed: this.info.seed, state: 'issued', token: d.token, assist };

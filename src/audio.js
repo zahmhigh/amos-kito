@@ -592,6 +592,104 @@ GameAudio.prototype.synths = {
     }
   },
 
+  // ---- Phase 2.4: tricky obstacles ----
+
+  // The mosquito bat's warning: dry electric crackle, a burst of short
+  // random snaps over ~1.2 s, with a faint mains hum under it.
+  crackle(t) {
+    const v = CONFIG.THUD_VOL * 0.45;
+    const hum = this.osc('sawtooth', 100);
+    const hlp = this.filter('lowpass', 900, 0.7);
+    const hg = this.gain(0);
+    hum.connect(hlp).connect(hg).connect(this.master);
+    hg.gain.setValueAtTime(0.0001, t);
+    hg.gain.exponentialRampToValueAtTime(v * 0.25, t + 0.1);
+    hg.gain.setValueAtTime(v * 0.25, t + 1.1);
+    hg.gain.exponentialRampToValueAtTime(0.0001, t + 1.25);
+    hum.start(t);
+    hum.stop(t + 1.3);
+    let at = t;
+    for (let i = 0; i < 16; i++) {
+      at += 0.03 + Math.random() * 0.07;
+      if (at > t + 1.2) break;
+      const n = this.noiseSource(false);
+      const hp = this.filter('highpass', 2500 + Math.random() * 2500, 0.8);
+      const g = this.gain(0);
+      n.connect(hp).connect(g).connect(this.master);
+      this.env(g, at, v * (0.5 + Math.random() * 0.5), 0.001, 0.018);
+      n.start(at, Math.random());
+      n.stop(at + 0.04);
+    }
+  },
+
+  // A bat death: a loud buzzing zap, a bright snap then a falling, rasping
+  // buzz (in place of the crash thud).
+  zap(t) {
+    const v = CONFIG.THUD_VOL;
+    const o = this.osc('square', 220);
+    o.frequency.setValueAtTime(260, t);
+    o.frequency.exponentialRampToValueAtTime(90, t + 0.35);
+    const lfo = this.osc('square', 60);
+    const lg = this.gain(40);
+    lfo.connect(lg).connect(o.frequency);
+    const lp = this.filter('lowpass', 2400, 0.8);
+    const g = this.gain(0);
+    o.connect(lp).connect(g).connect(this.master);
+    this.env(g, t, v * 0.5, 0.004, 0.38);
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + 0.45);
+    lfo.stop(t + 0.45);
+    const n = this.noiseSource(false);
+    const hp = this.filter('highpass', 1500, 0.7);
+    const ng = this.gain(0);
+    n.connect(hp).connect(ng).connect(this.master);
+    this.env(ng, t, v * 0.7, 0.001, 0.09);
+    n.start(t);
+    n.stop(t + 0.12);
+  },
+
+  // The spray: an aerosol hiss, soft as the hand rises, louder at the puff.
+  hiss(t) {
+    const v = CONFIG.THUD_VOL * 0.35;
+    const n = this.noiseSource(false);
+    const hp = this.filter('highpass', 4000, 0.7);
+    const bp = this.filter('peaking', 7000, 1);
+    bp.gain.value = 6;
+    const g = this.gain(0);
+    n.connect(hp).connect(bp).connect(g).connect(this.master);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + 0.06);
+    g.gain.setValueAtTime(v, t + 0.5);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
+    n.start(t, Math.random());
+    n.stop(t + 0.8);
+  },
+
+  // The gecko's nod: a small dry tick.
+  nod(t) {
+    const o = this.osc('triangle', 900);
+    o.frequency.setValueAtTime(900, t);
+    o.frequency.exponentialRampToValueAtTime(500, t + 0.04);
+    const g = this.gain(0);
+    o.connect(g).connect(this.master);
+    this.env(g, t, CONFIG.THUD_VOL * 0.3, 0.002, 0.05);
+    o.start(t);
+    o.stop(t + 0.08);
+  },
+
+  // The gecko's tongue: a quick wet "thwip".
+  tongue(t) {
+    const o = this.osc('sine', 300);
+    o.frequency.setValueAtTime(300, t);
+    o.frequency.exponentialRampToValueAtTime(1400, t + 0.08);
+    const g = this.gain(0);
+    o.connect(g).connect(this.master);
+    this.env(g, t, CONFIG.THUD_VOL * 0.4, 0.004, 0.1);
+    o.start(t);
+    o.stop(t + 0.14);
+  },
+
   // Voice lines have no synth: they play only from recorded files.
   upNepa() {},
   nepaTookLight() {},
@@ -601,6 +699,10 @@ GameAudio.prototype.synths = {
   graduated() {},
   eNoCatchAm() {},
   ogaDonTire() {},
+  eShockYouAbi() {},
+  agamaEyesOnYou() {},
+  agamaEyesOnYouShort() {},
+  whoSprayThisOne() {},
 };
 
 export const audio = new GameAudio();

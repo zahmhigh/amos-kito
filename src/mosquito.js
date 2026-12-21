@@ -2,7 +2,7 @@
 
 import { CONFIG } from './config.js';
 import { ASSETS, drawCapOn, drawSprite, frameAt, hitboxesFor } from './sprites.js';
-import { drawWear, spriteFor } from './outfits.js';
+import { drawWear, spriteFor, dazedKey } from './outfits.js';
 
 export class Mosquito {
   constructor() {
@@ -18,6 +18,7 @@ export class Mosquito {
     this.angle = 0;  // the death spin
     this.tilt = 0;   // GAME_FEEL: nose up after a flap, down as he falls (visual only)
     this.blink = 0;  // > 0 while blinking after Small small's free knock
+    this.dizzy = 0;  // Phase 2.4: > 0 while dizzy from the spray (a wobble; visual only)
     this.animTime = 0;
   }
 
@@ -31,9 +32,10 @@ export class Mosquito {
   }
 
   // Every tap sets the same upward speed, whatever Amos was doing: a flap in a
-  // steep dive lifts exactly as much as one from a hover.
-  flap() {
-    this.vy = CONFIG.FLAP_PUSH;
+  // steep dive lifts exactly as much as one from a hover. mult: dizzy from
+  // the spray (Phase 2.4), flaps are weaker.
+  flap(mult = 1) {
+    this.vy = CONFIG.FLAP_PUSH * mult;
   }
 
   // Idle bob for title / ready screens.
@@ -79,19 +81,51 @@ export class Mosquito {
 
   // During the death sequence animTime stops advancing, so Amos stays frozen
   // on one wing-flap frame while he flashes and spins.
-  draw(ctx, { flash = false, dazed = false } = {}) {
+  // crispy (Phase 2.4, a bat death): the burnt dazed still, from the spin on.
+  draw(ctx, { flash = false, dazed = false, crispy = false } = {}) {
     if (this.blink > 0 && Math.floor(this.blink * 12) % 2 === 1) return; // blinking: every other 1/12 s
-    const key = dazed ? 'mosquito_dazed' : 'mosquito';
+    const still = dazed || crispy;
+    const key = still ? 'mosquito_dazed' : 'mosquito';
     const a = ASSETS[key];
     ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.angle + (dazed ? 0 : this.tilt));
+    // Dizzy: a wobble and a bob, fading out over the last half second.
+    const k = Math.min(1, this.dizzy / 0.5);
+    const wob = k > 0 ? Math.sin(this.animTime * 15) * 0.32 * k : 0;
+    ctx.translate(this.x, this.y + (k > 0 ? Math.sin(this.animTime * 9) * 3 * k : 0));
+    ctx.rotate(this.angle + (dazed ? 0 : this.tilt) + wob);
     const rect = { x: -a.drawW / 2, y: -a.drawH / 2, w: a.drawW, h: a.drawH };
     // Golden wings swap the sprite for a gold copy with the same layout.
-    drawSprite(ctx, spriteFor(key, this.wear), rect, dazed ? 0 : frameAt('mosquito', this.animTime), { white: flash });
+    const sprite = still ? dazedKey(this.wear, crispy) : spriteFor(key, this.wear);
+    drawSprite(ctx, sprite, rect, still ? 0 : frameAt('mosquito', this.animTime), { white: flash });
     if (this.wear.length) drawWear(ctx, key, rect, this.wear);
     else if (this.cap) drawCapOn(ctx, key, rect);
+    if (k > 0 && !still) drawDizzyStars(ctx, this.animTime, k);
     ctx.restore();
   }
+}
+
+// Phase 2.4: three little stars circling over a dizzy Amos's head.
+function drawDizzyStars(ctx, t, k) {
+  ctx.save();
+  ctx.globalAlpha = k;
+  ctx.fillStyle = '#e8ff8a';
+  ctx.strokeStyle = 'rgba(30,20,10,0.8)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    const a = t * 6 + (i * Math.PI * 2) / 3;
+    const x = 22 + Math.cos(a) * 12;
+    const y = -17 + Math.sin(a) * 4;
+    const r = 4.2 + Math.sin(a) * 1; // nearer stars are bigger
+    ctx.beginPath();
+    for (let j = 0; j < 8; j++) {
+      const rr = j % 2 ? r * 0.45 : r;
+      const aa = (j * Math.PI) / 4;
+      ctx.lineTo(x + Math.cos(aa) * rr, y + Math.sin(aa) * rr);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 

@@ -45,7 +45,7 @@ function randRange(min, max, rand = () => Math.random()) {
 }
 
 // Highest and lowest gapTop for a gap this tall.
-function topRange(gap) {
+export function topRange(gap) {
   return [CONFIG.MIN_TOP, Math.min(CONFIG.LONGEST_TOP, CONFIG.FLOOR_Y - gap - CONFIG.MIN_TOP)];
 }
 
@@ -81,8 +81,8 @@ function randomTop(gap, prevCentre, speed, spacing, rand) {
   return top;
 }
 
-// Random top within ±shift of the last centre (guided flights).
-function nearTop(gap, prevCentre, shift, rand) {
+// Random top within ±shift of the last centre (guided flights, the spray's pair).
+export function nearTop(gap, prevCentre, shift, rand) {
   const c = prevCentre + randRange(-shift, shift, rand);
   return clampTop(c - gap / 2, gap);
 }
@@ -124,6 +124,9 @@ class Course {
   }
 
   // What's switched on, given the pairs cleared so far.
+  // Phase 2.4: tricky obstacles, in the normal game, the Daily Room and
+  // challenges only (never Small small or a guided flight).
+  trickyOn() { return CONFIG.trickyOn(); }
   smokeDeadly() { return true; }
   noiseOn() { return true; }
   nepaOn() { return true; }
@@ -167,6 +170,7 @@ class GuidedCourse extends Course {
     return super.gapTop(index, gap, prevCentre, speed);
   }
 
+  trickyOn() { return false; }
   smokeDeadly(passed) { return passed >= CONFIG.GUIDED.EASE_UNTIL; }
   noiseOn(passed) { return passed >= CONFIG.GUIDED.EASE_UNTIL; }
   nepaOn(passed) { return passed >= CONFIG.GUIDED.EASE_UNTIL; }
@@ -192,6 +196,7 @@ class LearnerCourse extends Course {
   speed() { return this.ease(CONFIG.SCROLL_SPEED, CONFIG.LEARNER.EASY.SCROLL_SPEED); }
   baseGap() { return Math.round(this.ease(CONFIG.GAP_SIZE, CONFIG.LEARNER.EASY.GAP_SIZE)); }
   spacing() { return Math.round(this.ease(CONFIG.PAIR_SPACING, CONFIG.LEARNER.EASY.PAIR_SPACING)); }
+  trickyOn() { return false; }
   smokeDeadly() { return this.level < CONFIG.LEARNER.SMOKE_HARMLESS_FROM; }
   noiseOn() { return false; }
   nepaMinBites() { return Math.round(this.ease(CONFIG.NEPA_FIRST_MIN_BITES, CONFIG.LEARNER.EASY.NEPA_MIN_BITES)); }

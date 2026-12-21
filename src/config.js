@@ -46,6 +46,10 @@ export const CONFIG = {
     general: ['Small blood, big wahala.', 'Oga still dey sleep sha.', 'Even NEPA dey try pass you.'],
     lit: ['Who on light?', 'Light don expose you.'],
     swat: ['Oga hand no dey miss.', 'Na quiet mosquito dey chop.'], // swat deaths use only this group
+    // Phase 2.4's tricky obstacles. A crash into the swaying line uses the clothes group.
+    net: ['Hole no big reach you.'],
+    bat: ['NEPA no bring light, but this one bring current.'],
+    gecko: ['Agama no dey play with food.'],
   },
 
   // --- Noise: every flap wakes the sleeper a little; a full meter means a swat ---
@@ -217,6 +221,17 @@ export const CONFIG = {
     chime: null,            // milestone every 10 Bites (GAME_FEEL)
     chimeBig: null,         // the bigger chime at 50 and 100 Bites (GAME_FEEL)
     rooster: null,          // the rooster at 100 Bites (GAME_FEEL)
+    // Phase 2.4 voice lines (tricky obstacles). The headline shows too.
+    eShockYouAbi: 'assets/audio/e_shock_you_abi.mp3',             // "E shock you abi?" (a bat death)
+    agamaEyesOnYou: 'assets/audio/agama_eyes_on_you.mp3',         // "Agama eyes on you" (a gecko death)...
+    agamaEyesOnYouShort: 'assets/audio/agama_eyes_on_you_short.mp3', // ...or this shorter take (TRICKY.GECKO.VOICE)
+    whoSprayThisOne: 'assets/audio/who_spray_this_one.mp3',       // "Who spray this one?" (into the cloud)
+    // Phase 2.4 effects, synthesised until a file is set.
+    crackle: null,          // the bat's warning
+    zap: null,              // a bat death (in place of the crash thud)
+    hiss: null,             // the spray: the hand rising, then the puff
+    nod: null,              // the gecko's two nods
+    tongue: null,           // the gecko's tongue
   },
 
   // Mute button (top right)
@@ -410,7 +425,7 @@ export const CONFIG = {
   // Daily Room carry this, so a room is only ever flown by the rules it was
   // made with. Raise it whenever a change to the course would lay out a
   // seed differently.
-  COURSE_VERSION: 1,
+  COURSE_VERSION: 1,         // CONFIG.courseVersion() makes it 2 with Phase 2.4's tricky obstacles on
   DAILY: {
     OPENING_GAPS: 3,         // the first three gaps are spacious for everyone...
     OPENING_GAP_MULT: 1.25,  // ...25% taller than GAP_SIZE (238 px)...
@@ -558,6 +573,97 @@ export const CONFIG = {
     RESETS: 'New missions Monday, 12am Lagos time',
     TIERS: { easy: 'Easy', medium: 'Medium', hard: 'Hard' },
   },
+
+  // ===================================================================
+  // --- Phase 2.4: tricky obstacles after 20 Bites (README "Tricky obstacles") ---
+  // Each obstacle has its own switch. With all five off the game plays
+  // exactly as before. Never in Small small or a guided flight.
+  TRICKY_LINE: true,        // the swaying clothes line, from 20 Bites
+  TRICKY_NET: true,         // the mosquito net with a hole, from 25
+  TRICKY_BAT: true,         // the electric mosquito bat, from 30
+  TRICKY_GECKO: true,       // the wall gecko (agama), from 40
+  TRICKY_SPRAY: true,       // Oga's insecticide spray, from 50 (not deadly: Amos gets dizzy)
+  trickyOn() {
+    return !!(this.TRICKY_LINE || this.TRICKY_NET || this.TRICKY_BAT || this.TRICKY_GECKO || this.TRICKY_SPRAY);
+  },
+  // Seeded rooms (Daily Room, Beat my round) carry the course version: tricky
+  // obstacles lay a seed out differently, so they make it 2. Keep in step
+  // with DAILY.COURSE in worker/index.js.
+  courseVersion() {
+    return this.trickyOn() ? 2 : this.COURSE_VERSION;
+  },
+  TRICKY: {
+    FROM: { line: 20, net: 25, bat: 30, gecko: 40, spray: 50 }, // Bites (gaps cleared, in a seeded room)
+    ORDER: ['line', 'net', 'bat', 'gecko', 'spray'], // a round meets them in this order, then mixed
+    COOLDOWN: 3,             // ordinary pairs after each tricky one: never two in a row, at most one in four
+    CHANCE: 0.4,             // after that, each pair's chance of being tricky (from the room's own stream)
+    MIN_GAP: 170,            // px: no tricky pair has a smaller gap
+    HOLD_BITES: 20,          // while a round's first pair of each kind is on its way, speed and gaps stay at this level
+    SPEED_EASE: 30,          // px/s per second: the scroll speed eases to each new value
+    WARN_S: 1.2,             // every timed hazard warns at least this long, on screen, before it can hurt
+    LINE: {
+      DRIFT: 30,             // px the gap drifts up or down...
+      SETTLE_S: 0.6,         // ...and back, settling this long before Amos reaches it
+    },
+    NET: {
+      W: 68,                 // px wide, on the 70 px column
+      EDGE: 22.5,            // px each torn edge reaches into the gap (visual only)
+      INSET_X: 4,            // px off each side of the hitbox
+    },
+    BAT: {
+      PIVOT_DX: 4,           // pivot just outside the gap: 4 px right of the column...
+      PIVOT_DY: -20,         // ...and 20 px above the gap's top
+      REST_DEG: -95,         // resting: pointing up, clear of the flight path
+      DOWN_DEG: 45,          // the sweep's lowest point: the bottom 80+ px of the gap stay clear (Amos plus a flap)
+      WARN_S: 1.3,           // crackle and flicker
+      SWEEP_S: 0.35,         // each way
+      REST_S: 1.6,           // the clear window between sweeps (plus the warning)
+      FLICKER_HZ: 12,
+      JITTER_S: 0.15,        // the lowest point lands within this of Amos passing the pivot
+      NEXT_RISE: 10,         // px: the next gap's centre is at most this much higher (he may have to stay low past the racket)
+      HEAD: { cx: 114.5, cy: -1, rx: 31, ry: 25 }, // racket head hitbox (an ellipse, inset), from the pivot
+    },
+    GECKO: {
+      EDGE_DX: 5,            // the bottom obstacle's left face (the bedpost's ball), from the column
+      FEET_X: 37,            // where its feet are in the (half-size) image
+      DY: 3,                 // head this far below the gap's bottom
+      MOUTH: { x: 13.5, y: 3 }, // in the half-size image
+      NOD_S: 0.3,            // rest, raised, rest, raised: 1.2 s of warning
+      EXTEND_S: 0.12,
+      HOLD_S: 0.25,
+      RETRACT_S: 0.35,       // the tongue pulls back from the top down
+      REST_S: 1.6,           // the clear window before it can strike again
+      CLEAR: [0.35, 0.6],    // as Amos reaches the tongue, this share of the gap's top is already clear
+      TONGUE_W: 4,
+      TONGUE: '#F06E8C',
+      OUTLINE: '#1E0A0A',
+      TIP_R: 4,
+      VOICE: 'agamaEyesOnYou', // or 'agamaEyesOnYouShort'
+    },
+    SPRAY: {
+      RISE_S: 1.3,           // the hand rises into view with a hiss...
+      GROW_S: 0.4,           // ...then the cloud puffs out and grows...
+      DRIFT_S: 3,            // ...drifts with the room and up...
+      UP_PX_S: 8,
+      FADE_S: 0.5,           // ...and fades
+      NOZZLE: { x: 20, y: 39 }, // the nozzle's top, in the half-size image
+      BELOW: 20,             // nozzle this far below the lower of the two gaps' bottoms
+      MAX_SHIFT: 40,         // the spray's pair keeps its gap centre within this of the last one
+      CLOUD: { rx: 0.4, ry: 0.34 }, // cloud hitbox: an ellipse, a share of the drawn cloud
+      DIZZY_S: 2,
+      DIZZY_FLAP: 0.5,       // flaps at half strength
+    },
+    CARDS: {                 // first meeting, once ever
+      net: ['New wahala: torn net.', 'Pass for the hole.'],
+      bat: ['New wahala: mosquito bat.', 'Wait make e pass.'],
+      gecko: ['New wahala: agama.', 'When e nod, comot.'],
+      spray: ['New wahala: insecticide.', 'No fly inside the cloud.'],
+    },
+    CARD_S: 3,
+    HEADLINES: { bat: 'E shock you abi?', gecko: 'Agama eyes on you' },
+    VOICES: { bat: 'eShockYouAbi', spray: 'whoSprayThisOne' }, // the gecko's is GECKO.VOICE
+  },
+  WAHALA_KEY: 'amoskito.wahala',     // tricky obstacles already met (their first-meeting cards)
 
   // --- Storage ---
   BEST_KEY: 'amoskito.best',

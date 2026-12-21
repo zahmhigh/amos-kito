@@ -8,6 +8,7 @@ import { online } from './online.js';
 import { CONFIG } from './config.js';
 import { track } from './track.js';
 import { makeCard } from './sharecard.js';
+import { dazedFile } from './outfits.js';
 import { HomePrompt } from './home.js';
 import { shareMessage, legacyCopy } from './game.js';
 import { getImage } from './sprites.js';
@@ -367,6 +368,7 @@ export class Ui {
       room: r.room,
       wear: this.game.mosquito.wear.slice(),
       gold: progress.weekDone().gold,
+      crispy: r.cause === 'bat', // Phase 2.4: burnt by the mosquito bat
     };
     let file = null;
     try {
@@ -468,6 +470,10 @@ export class Ui {
     $('.grad', card).hidden = !grad;
     if (grad) this.drawGradCap($('.grad-cap', card));
     $('.amos-cap', this.over).hidden = !this.game.mosquito.cap;
+    // Phase 2.4: crispy Amos after a bat death (gold with golden wings).
+    const amos = $('.amos', this.over);
+    const amosFile = dazedFile(CONFIG.COSMETICS ? this.game.mosquito.wear : [], this.game.crispy);
+    if (!amos.src.endsWith(amosFile)) amos.src = amosFile;
     const note = $('.learner-note', card);
     const noteText = learnerMove === 'down' ? CONFIG.LEARNER.DOWN_TEXT : learnerMove === 'up' ? CONFIG.LEARNER.UP_TEXT : '';
     note.hidden = !noteText;
@@ -829,8 +835,9 @@ export class Ui {
       cap: !!this.game.mosquito.cap,
       wear: this.game.mosquito.wear.slice(),
       gold: progress.weekDone().gold,
+      crispy: !!this.game.crispy,
     };
-    const key = `${info.name}|${info.score}|${info.newBest}|${info.label}|${info.cap}|${info.wear}|${info.gold}`;
+    const key = `${info.name}|${info.score}|${info.newBest}|${info.label}|${info.cap}|${info.wear}|${info.gold}|${info.crispy}`;
     if (!this.shareImg || this.shareImg.key !== key) {
       const promise = makeCard(info);
       this.shareImg = { key, promise };
