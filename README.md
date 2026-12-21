@@ -73,7 +73,7 @@ src/
   rng.js          seeded random streams for rooms everyone flies alike (Daily Room, Beat my round)
   daily.js        the Daily Room: today's try, its gameplay key, retries, share text, stamps
   progress.js     Phase 2.3: the versioned save, total Bites, outfit unlocks, weekly missions
-  outfits.js      outfit art (and placeholders) and drawing them over Amos
+  outfits.js      outfit art, drawing it over Amos, and the golden-wings sprite swap
   wardrobe.js     the wardrobe, missions panel and the game over card's progress line
   guide.js        the guided first flight's words, guide line and flap arc
   learner.js      Small small mode: who is offered it, moving between its levels
@@ -379,16 +379,17 @@ Every Bite a player earns adds to a lifetime total that is never spent, and the 
 | 25 total Bites | Face cap | Head | `face_cap.webp`, `face_cap_dazed.webp` |
 | 100 total Bites | Green-and-white kit | Body | `kit_green.webp`, `kit_green_dazed.webp` |
 | 250 total Bites | Aso-oke fila | Head | `fila.webp`, `fila_dazed.webp` |
-| 500 total Bites | Dark shades | Face | placeholder |
-| 1,000 total Bites | Gold chain | Neck | placeholder |
-| 5,000 total Bites | Crown | Head | placeholder |
-| 7 days played | Ankara bandana | Head | placeholder |
-| 30 days played | Headphones | Head | placeholder |
-| 100 days played | Golden wings | Wings | placeholder |
+| 500 total Bites | Dark shades | Face | `shades.webp`, `shades_dazed.webp` |
+| 1,000 total Bites | Gold chain | Neck | `gold_chain.webp`, `gold_chain_dazed.webp` |
+| 5,000 total Bites | Crown | Head | `crown.webp`, `crown_dazed.webp` |
+| 7 days played | Ankara bandana | Head | `bandana_ankara.webp`, `bandana_ankara_dazed.webp` |
+| 30 days played | Headphones | Head | `headphones.webp`, `headphones_dazed.webp` |
+| 100 days played | Golden wings | Wings | `sprites/mosquito_fly_gold.png`, `sprites/mosquito_dazed_gold.webp` (a sprite swap) |
 
 - **Drawn exactly like the graduation cap.** Each outfit is a small image whose top-left sits at a fixed spot in the base image's own pixels: one `mosquito_fly.png` frame (128 x 109, the same spot on all four frames) when flying, `mosquito_dazed.webp` (480 x 238) on the dazed still. It is scaled and turned with Amos wherever he appears: in flight, on the game over card, in the wardrobe and on the share poster. The spots are `fly` and `dazed` in `CONFIG.OUTFITS`, e.g. the face cap at (66, 23) flying and (228, 46) dazed.
-- **Placeholder art.** Items with `file: null` are drawn in code at their size and place (black shades, a gold chain, a crown, a red bandana, headphones, a golden glow behind the wings). To add real art, put the two WebP files in `assets/images/`, set `file` and the `x, y, w, h` for each, and nothing else changes. The golden wings will need a recoloured copy of the whole wing-flap strip, as the plan says; the glow stands in for now.
-- **Slots.** One item per slot. Head items (graduation cap, face cap, fila, crown, bandana, headphones) replace each other. Slots are drawn wings, body, neck, face, head, so a hat always sits on top.
+- **Golden wings swap the sprites.** Instead of an overlay, Amos is drawn from `mosquito_fly_gold.png` (the same layout as `mosquito_fly.png`) and, dazed, from `mosquito_dazed_gold.webp` (the same size as `mosquito_dazed.webp`), with the same scale and the same frames. They load only once someone wears them or opens the wardrobe; until then Amos is drawn plain.
+- **Adding an outfit.** Put its two WebP files in `assets/images/` and give it a `fly` and `dazed` entry (`file, x, y, w, h`) in `CONFIG.OUTFITS`. An entry with `file: null` is simply not drawn.
+- **Slots.** One item per slot. Head items (graduation cap, face cap, fila, crown, bandana, headphones) replace each other. Slots are drawn wings (the sprite), body, neck, face, head, so a hat always sits on top.
 - **Never a hitbox.** Outfits are only drawn; the hitbox code never sees them.
 - **The graduation cap** becomes a wardrobe item with `COSMETICS` on. It still goes straight on at graduation (if the head is free) and can be swapped like any other. With `COSMETICS` off it works exactly as in Phase 2.1.
 - **Days played** are days (Lagos time) with a finished round, in any mode.

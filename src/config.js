@@ -473,8 +473,9 @@ export const CONFIG = {
   // whose top-left sits at (x, y) in one mosquito_fly.png frame (128 x 109,
   // the same on all four frames; Amos's eye centre is at 86.5, 47), and a
   // second image for the dazed still (mosquito_dazed.webp, 480 x 238), both
-  // at the base image's pixel scale. file: null draws placeholder art in code
-  // until the real art is supplied. Outfits never change any hitbox.
+  // at the base image's pixel scale. The golden wings are the exception:
+  // they swap Amos's own sprites for gold copies with the same layout
+  // (sprite: the asset key in src/sprites.js). Outfits never change any hitbox.
   // unlock: { bites } total Bites, { days } days played, { grad } graduating from Small small.
   OUTFIT_SLOTS: ['wings', 'body', 'neck', 'face', 'head'], // drawing order: a hat always sits on top
   OUTFITS: {
@@ -491,23 +492,23 @@ export const CONFIG = {
       fly: { file: 'assets/images/fila.webp', x: 72, y: 21, w: 29, h: 25 },
       dazed: { file: 'assets/images/fila_dazed.webp', x: 251, y: 19, w: 119, h: 107 } },
     shades: { name: 'Dark shades', slot: 'face', unlock: { bites: 500 }, line: 'Cool mosquito.',
-      fly: { file: null, x: 77, y: 41, w: 22, h: 10 },
-      dazed: { file: null, x: 288, y: 96, w: 80, h: 32 } },
+      fly: { file: 'assets/images/shades.webp', x: 64, y: 36, w: 35, h: 19 },
+      dazed: { file: 'assets/images/shades_dazed.webp', x: 287, y: 95, w: 135, h: 84 } },
     chain: { name: 'Gold chain', slot: 'neck', unlock: { bites: 1000 }, line: 'Big man things.',
-      fly: { file: null, x: 63, y: 50, w: 17, h: 12 },
-      dazed: { file: null, x: 246, y: 116, w: 44, h: 30 } },
+      fly: { file: 'assets/images/gold_chain.webp', x: 61, y: 44, w: 21, h: 32 },
+      dazed: { file: 'assets/images/gold_chain_dazed.webp', x: 238, y: 97, w: 68, h: 97 } },
     crown: { name: 'Crown', slot: 'head', unlock: { bites: 5000 }, line: 'Oba of mosquitoes!',
-      fly: { file: null, x: 75, y: 20, w: 25, h: 17 },
-      dazed: { file: null, x: 296, y: 34, w: 76, h: 52 } },
+      fly: { file: 'assets/images/crown.webp', x: 72, y: 22, w: 29, h: 23 },
+      dazed: { file: 'assets/images/crown_dazed.webp', x: 218, y: 14, w: 117, h: 126 } },
     bandana: { name: 'Ankara bandana', slot: 'head', unlock: { days: 7 }, line: 'Seven days of bites!',
-      fly: { file: null, x: 74, y: 29, w: 27, h: 13 },
-      dazed: { file: null, x: 296, y: 66, w: 74, h: 34 } },
+      fly: { file: 'assets/images/bandana_ankara.webp', x: 62, y: 28, w: 40, h: 22 },
+      dazed: { file: 'assets/images/bandana_ankara_dazed.webp', x: 220, y: 38, w: 160, h: 124 } },
     headphones: { name: 'Headphones', slot: 'head', unlock: { days: 30 }, line: 'Thirty days. Amos dey vibe.',
-      fly: { file: null, x: 73, y: 25, w: 30, h: 26 },
-      dazed: { file: null, x: 290, y: 46, w: 86, h: 80 } },
+      fly: { file: 'assets/images/headphones.webp', x: 67, y: 28, w: 23, h: 26 },
+      dazed: { file: 'assets/images/headphones_dazed.webp', x: 236, y: 38, w: 80, h: 96 } },
     wings: { name: 'Golden wings', slot: 'wings', unlock: { days: 100 }, line: 'A hundred days! Golden wings.',
-      fly: { file: null, x: 16, y: 4, w: 56, h: 42 },
-      dazed: { file: null, x: 58, y: 26, w: 196, h: 104 } },
+      fly: { sprite: 'mosquito_gold' },        // mosquito_fly_gold.png, the same layout as mosquito_fly.png
+      dazed: { sprite: 'mosquito_dazed_gold' } }, // mosquito_dazed_gold.webp, the same size as mosquito_dazed.webp
   },
   WARDROBE: {
     TITLE: 'Amos wardrobe',

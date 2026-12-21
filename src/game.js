@@ -15,7 +15,7 @@ import { ASSETS, drawAsset, drawCapOn, drawThumb, boxesOverlap, hasImage } from 
 import { roomStreams, newSeed, seedToText } from './rng.js';
 import { daily } from './daily.js';
 import { progress, newRoundId, setClock } from './progress.js';
-import { loadOutfits, wornList, drawWear } from './outfits.js';
+import { loadOutfits, loadGold, wornList, drawWear, spriteFor } from './outfits.js';
 
 const W = CONFIG.WIDTH;
 const H = CONFIG.HEIGHT;
@@ -760,6 +760,7 @@ export class Game {
   // COSMETICS: put on what the save says Amos wears.
   refreshWear() {
     this.mosquito.wear = CONFIG.COSMETICS ? wornList(progress.worn()) : [];
+    if (this.mosquito.wear.includes('wings')) loadGold();
   }
 
   // One 🦟 in the shared result's story for every 5 Bites.
@@ -1459,7 +1460,7 @@ export class Game {
     const dw = CONFIG.DAZED_GAMEOVER_W;
     const dh = ASSETS.mosquito_dazed.frameH * (dw / ASSETS.mosquito_dazed.frameW);
     const dr = { x: (W - dw) / 2, y: 270 - 24 - dh, w: dw, h: dh };
-    drawAsset(ctx, 'mosquito_dazed', dr);
+    drawAsset(ctx, spriteFor('mosquito_dazed', this.mosquito.wear), dr);
     if (this.mosquito.wear.length) drawWear(ctx, 'mosquito_dazed', dr, this.mosquito.wear);
     else if (this.mosquito.cap) drawCapOn(ctx, 'mosquito_dazed', dr);
     this.drawText(ctx, this.headline(), W / 2, 290, 32, '#ff6b5b');

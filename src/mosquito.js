@@ -2,7 +2,7 @@
 
 import { CONFIG } from './config.js';
 import { ASSETS, drawCapOn, drawSprite, frameAt, hitboxesFor } from './sprites.js';
-import { drawWear } from './outfits.js';
+import { drawWear, spriteFor } from './outfits.js';
 
 export class Mosquito {
   constructor() {
@@ -87,7 +87,8 @@ export class Mosquito {
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle + (dazed ? 0 : this.tilt));
     const rect = { x: -a.drawW / 2, y: -a.drawH / 2, w: a.drawW, h: a.drawH };
-    drawSprite(ctx, key, rect, dazed ? 0 : frameAt('mosquito', this.animTime), { white: flash });
+    // Golden wings swap the sprite for a gold copy with the same layout.
+    drawSprite(ctx, spriteFor(key, this.wear), rect, dazed ? 0 : frameAt('mosquito', this.animTime), { white: flash });
     if (this.wear.length) drawWear(ctx, key, rect, this.wear);
     else if (this.cap) drawCapOn(ctx, key, rect);
     ctx.restore();

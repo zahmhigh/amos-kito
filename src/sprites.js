@@ -47,6 +47,23 @@ export const ASSETS = {
     ],
   },
 
+  // ---- Golden wings (COSMETICS): gold copies of Amos's two sprites, the
+  // same layout and size. Loaded only once they're needed (loadAsset). ----
+  mosquito_gold: {
+    file: 'assets/sprites/mosquito_fly_gold.png',
+    frameW: 128, frameH: 109, frames: 4, fps: 1000 / CONFIG.WING_FRAME_MS,
+    drawW: CONFIG.MOSQUITO_DRAW_W, drawH: 109 * MOSQ_SCALE,
+    outline: true, lazy: true,
+    placeholder: [],
+  },
+  mosquito_dazed_gold: {
+    file: 'assets/sprites/mosquito_dazed_gold.webp',
+    frameW: 480, frameH: 238, frames: 1, fps: 0,
+    drawW: CONFIG.DAZED_ROOM_W, drawH: 238 * (CONFIG.DAZED_ROOM_W / 480),
+    outline: true, lazy: true,
+    placeholder: [],
+  },
+
   // ---- Graduation caps (Small small), drawn over Amos by drawCapOn ----
   // Pure decoration: never part of any hitbox. No placeholder: if a file
   // fails to load, Amos just goes without.
@@ -287,24 +304,34 @@ function bakeObstacle(key, img) {
   litArt[key] = outlinedObstacle(img, scale);
 }
 
-// Load every asset. A file that fails to load keeps its coloured-box fallback.
+const loading = {};
+
+// Load one asset (once). A file that fails to load keeps its coloured-box fallback.
+export function loadAsset(key) {
+  const a = ASSETS[key];
+  if (!loading[key]) {
+    loading[key] = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          if (a.outline) bakeOutlined(key, img);
+          if (a.obstacle) bakeObstacle(key, img);
+          images[key] = img; // only once baked, so hasImage() means ready to draw
+        } catch (e) {
+          delete images[key]; // baking failed: fall back to boxes
+        }
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = a.file;
+    });
+  }
+  return loading[key];
+}
+
+// Load every asset but the lazy ones (loaded by loadAsset when needed).
 export function loadAssets() {
-  const jobs = Object.entries(ASSETS).map(([key, a]) => new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        images[key] = img;
-        if (a.outline) bakeOutlined(key, img);
-        if (a.obstacle) bakeObstacle(key, img);
-      } catch (e) {
-        delete images[key]; // baking failed: fall back to boxes
-      }
-      resolve();
-    };
-    img.onerror = () => resolve();
-    img.src = a.file;
-  }));
-  return Promise.all(jobs);
+  return Promise.all(Object.keys(ASSETS).filter((key) => !ASSETS[key].lazy).map(loadAsset));
 }
 
 export function hasImage(key) {

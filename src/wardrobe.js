@@ -5,8 +5,8 @@
 import { CONFIG } from './config.js';
 import { online } from './online.js';
 import { progress } from './progress.js';
-import { ASSETS, drawSprite, frameAt } from './sprites.js';
-import { drawWear, loadOutfits, outfitArt } from './outfits.js';
+import { ASSETS, drawSprite, frameAt, getImage } from './sprites.js';
+import { drawWear, loadOutfits, loadGold, outfitArt, spriteFor, dazedFile } from './outfits.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const SLOT_ORDER = ['head', 'face', 'neck', 'body', 'wings'];
@@ -110,6 +110,7 @@ export class ProgressUi {
     this.wardrobe.hidden = false;
     $('.wr-msg', this.wardrobe).textContent = '';
     this.renderWardrobe();
+    loadGold().then(() => { if (!this.wardrobe.hidden) this.renderWardrobe(); }); // the golden wings' thumbnail
     const s = progress.get();
     if (s.fresh.length) progress.seen(s.fresh);
     this.pushCopy();
@@ -134,7 +135,7 @@ export class ProgressUi {
     ctx.translate(rect.x, rect.y);
     ctx.scale(k, k);
     const r = { x: 0, y: 0, w: a.drawW, h: a.drawH };
-    drawSprite(ctx, 'mosquito', r, frameAt('mosquito', timeS));
+    drawSprite(ctx, spriteFor('mosquito', this.game.mosquito.wear), r, frameAt('mosquito', timeS));
     drawWear(ctx, 'mosquito', r, this.game.mosquito.wear);
     ctx.restore();
   }
@@ -188,14 +189,17 @@ export class ProgressUi {
   // The item's flying art, as big as fits; locked items as a dark outline.
   drawThumb(canvas, id, locked) {
     const ctx = canvas.getContext('2d');
-    const img = outfitArt(id, 'fly');
-    if (!img) return;
     const p = CONFIG.OUTFITS[id].fly;
-    const k = Math.min((canvas.width - 12) / p.w, (canvas.height - 12) / p.h);
-    const w = p.w * k;
-    const h = p.h * k;
+    // A sprite swap (the golden wings) shows its first frame; the rest their own art.
+    const img = p.sprite ? getImage(p.sprite) : outfitArt(id, 'fly');
+    if (!img) return;
+    const src = p.sprite ? { x: 0, y: 0, w: ASSETS[p.sprite].frameW, h: ASSETS[p.sprite].frameH } : { x: 0, y: 0, w: img.width, h: img.height };
+    const size = p.sprite ? src : p;
+    const k = Math.min((canvas.width - 8) / size.w, (canvas.height - 8) / size.h);
+    const w = size.w * k;
+    const h = size.h * k;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    ctx.drawImage(img, src.x, src.y, src.w, src.h, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
     if (locked) {
       ctx.globalCompositeOperation = 'source-in';
       ctx.fillStyle = '#3b2a1e';
@@ -369,6 +373,10 @@ export class ProgressUi {
     if (!CONFIG.COSMETICS) return;
     const c = this.wearCanvas;
     const wear = this.game.mosquito.wear;
+    // Golden wings: the gold dazed still in place of the plain one.
+    const amos = $('#over .amos');
+    const file = dazedFile(wear);
+    if (!amos.src.endsWith(file)) amos.src = file;
     c.hidden = !wear.length;
     $('#over .amos-cap').hidden = true;
     if (!wear.length) return;

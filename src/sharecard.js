@@ -2,7 +2,7 @@
 // an offscreen canvas and saved as a JPEG under CONFIG.CARD_MAX_BYTES.
 
 import { CONFIG } from './config.js';
-import { loadOutfits, drawWear } from './outfits.js';
+import { loadOutfits, drawWear, dazedFile } from './outfits.js';
 
 const W = CONFIG.CARD_W;
 const H = CONFIG.CARD_H;
@@ -132,12 +132,15 @@ function drawAnkara(ctx, tile) {
 // wear (COSMETICS): outfit ids Amos wears, in drawing order (src/outfits.js).
 // gold (MISSIONS): all three of this week's missions done: a gold frame.
 export async function drawCard({ name, score, newBest, label = '', cap = false, room = 0, wear = [], gold = false }) {
-  const [[tile, amos], , capImg] = await Promise.all([
+  const goldWings = dazedFile(wear) !== 'assets/sprites/mosquito_dazed.webp';
+  const [[tile, plain], , capImg, , goldImg] = await Promise.all([
     loadImages(),
     loadFonts(),
     cap && !wear.length ? loadImage('assets/images/cap_graduation_dazed.webp').catch(() => null) : null,
     wear.length ? loadOutfits() : null,
+    goldWings ? loadImage(dazedFile(wear)).catch(() => null) : null, // golden wings: the gold dazed still
   ]);
+  const amos = goldImg || plain;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
