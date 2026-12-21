@@ -50,6 +50,11 @@ export const CONFIG = {
     net: ['Hole no big reach you.'],
     bat: ['NEPA no bring light, but this one bring current.'],
     gecko: ['Agama no dey play with food.'],
+    // Phase 2.5: the corridor's obstacles and its landlord's doors.
+    wrappers: ['Na person wrapper you jam so.'],
+    buckets: ['You wan fetch water?'],
+    stove: ['Kerosene cost, and you dey play.'],
+    door: ['Landlord no send you.'],
   },
 
   // --- Noise: every flap wakes the sleeper a little; a full meter means a swat ---
@@ -232,6 +237,11 @@ export const CONFIG = {
     hiss: null,             // the spray: the hand rising, then the puff
     nod: null,              // the gecko's two nods
     tongue: null,           // the gecko's tongue
+    // Phase 2.5: the corridor's landlord.
+    landlordDonCome: null,  // "Landlord don come!" (voice line, to come; the banner shows meanwhile)
+    knock: null,            // three loud knocks on the gate (synthesised)
+    creak: null,            // a late door rattling and creaking open (synthesised)
+    slam: null,             // a door banging shut (synthesised)
   },
 
   // Mute button (top right)
@@ -675,6 +685,59 @@ export const CONFIG = {
     TAP: 'Landlord never open gate. Soon!',
     IMAGE: 'assets/rooms/corridor/tile_corridor.webp',
     SHOWN_KEY: 'amoskito.teaserShown', // the session number room_teaser_shown was last sent in
+  },
+  // The room itself (src/corridor.js). Off until it launches: the tile stays "Coming soon".
+  // With it on, the same tile opens the room once a player has 1,000 total Bites.
+  ROOM_CORRIDOR: false,
+  CORRIDOR: {
+    UNLOCK_BITES: 1000,      // total Bites (COSMETICS' total) that open the gate
+    RANKED: false,           // unranked at launch: no board, no best; its Bites still count for outfits
+    ROOM_KEY: 'amoskito.room', // the room the player picked: 'corridor', or none for the bedroom
+    LABEL: 'Corridor · unranked',
+    // The tile, once the room is on.
+    TILE_LOCKED: '{have} of {need} Bites to open',
+    TILE_LOCKED_TAP: 'Fly {left} more Bites and the gate go open.',
+    TILE_OPEN: 'Tap to enter · unranked',
+    TILE_IN: 'You dey the corridor',
+    TILE_IN_SUB: 'Tap to go back to your room',
+    TILE_LOADING: 'Opening the gate…',
+    // The neighbour on his mat (240x102, aligned asleep and awake), like the sleeper.
+    NEIGHBOUR: { x: 118, bottom: 620, w: 240, h: 102 },
+    // Obstacles (all art 2x, drawn at half size). Hitboxes in sprites.js.
+    TOP: 'obstacle_wrappers',
+    BOTTOMS: ['obstacle_buckets', 'obstacle_stove'],
+    // The signature event, "Landlord don come!", on its own timer.
+    LANDLORD: {
+      FIRST_S: [24, 34],     // seconds of play before the first one is due...
+      EVERY_S: [40, 55],     // ...and after each one ends, before the next
+      MAX_SPEED: 180,        // px/s: the scroll eases down to this, and holds there, through the event
+      EASE: 60,              // px/s², how fast the speed eases down to it
+      KNOCK_S: 1.3,          // three knocks, then the doors start coming
+      BANNER_S: 1.8,         // each banner; gone before the first door reaches Amos
+      BANNER_Y: 150,         // above the doors' tops (y 224), clear of Amos's way over them
+      BANNER: 'Landlord don come!',
+      DONE: 'Landlord don go!',
+      BONUS: 3,              // Bites for clearing the last door
+      DOORS: 5,
+      DOOR_GAP: 200,         // px between one door's left edge and the next
+      DOOR: { y: 224, w: 170, h: 416 }, // drawn size and top (the bottom touches the floor)
+      // The open door panel, in image px (340x832): its four corners. Only this ever kills.
+      PANEL: [[17, 40], [155, 61], [155, 485], [17, 828]],
+      PANEL_INSET: 3,        // px in from each side of the panel
+      MID_S: 0.08,           // the half-shut frame, between open and shut
+      SHUT_BY_S: 0.8,        // every early door is fully shut this long before Amos reaches it...
+      SLAM_LEAD_S: [0.1, 0.35], // ...plus a little more, at random
+      LATE: [1, 2],          // one or two doors stay open (never the first, never two in a row)
+      LATE_SLAM_PX: 6,       // a late door slams once Amos is this far past its panel
+      RATTLE_PX: 1.5,        // a late door shakes from the moment it shows
+      CREAK_EVERY_S: 0.55,
+      SLAM_SHAKE_PX: 2,      // a tiny shake on each slam
+      SLAM_SHAKE_S: 0.12,
+      HINT: 'Door open? Fly pass on top!',
+      HINT_S: 2.6,
+      HINT_Y: 112,
+      HINT_KEY: 'amoskito.doorHint', // set once the hint has shown
+    },
   },
 
   // --- Storage ---

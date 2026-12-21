@@ -1134,3 +1134,9 @@ canvas {
 .wr-amos, .wr-thumb, #over .amos-wear { background: transparent; }
 .ms-list { padding: 0; margin-left: 0; }
 .paper-panel .pp-title { padding: 0 30px; font-size: 26px; }
+
+/* ROOM_CORRIDOR: the tile once the room is on (locked, open, or in it). */
+.room-tile .rt-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.room-tile.locked .rt-stamp { color: #6b5a4a; border-color: #6b5a4a; }
+.room-tile.in { background: #ffe9b0; box-shadow: 0 0 0 2px #b3261e, 0 3px 10px rgba(0, 0, 0, 0.5); }
+.room-tile.in .rt-stamp { color: #1f7a3a; border-color: #1f7a3a; }

@@ -242,6 +242,14 @@ export class Nepa {
 
   // ---- Drawing ----
 
+  // Phase 2.5: a room without a window (the corridor) has no moonlight.
+  setWindow(on) {
+    if (this.window === on) return;
+    this.window = on;
+    this.darkLayer = null; // rebuilt on the next draw
+    this.glowLayer = null;
+  }
+
   // Darkness with soft holes for the lamp and the moonlit window.
   buildDarkLayer() {
     const { c, x } = makeLayer();
@@ -252,6 +260,7 @@ export class Nepa {
       [0, 'rgba(0,0,0,0.92)'], [0.35, 'rgba(0,0,0,0.6)'], [1, 'rgba(0,0,0,0)'],
     ]);
     x.fillRect(0, 0, W, H);
+    if (this.window === false) return c;
     x.fillStyle = radial(x, CONFIG.MOON_X, CONFIG.MOON_Y, CONFIG.MOON_R, [
       [0, `rgba(0,0,0,${CONFIG.MOON_STRENGTH})`], [1, 'rgba(0,0,0,0)'],
     ]);
@@ -268,6 +277,7 @@ export class Nepa {
       [1, 'rgba(255,150,60,0)'],
     ]);
     x.fillRect(0, 0, W, H);
+    if (this.window === false) return c;
     x.fillStyle = radial(x, CONFIG.MOON_X, CONFIG.MOON_Y, CONFIG.MOON_R, [
       [0, 'rgba(120,150,255,0.08)'], [1, 'rgba(120,150,255,0)'],
     ]);

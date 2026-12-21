@@ -16,8 +16,13 @@ export class Obstacles {
   }
 
   // trickyRand: the room's tricky stream (src/rng.js) in a seeded room.
-  reset(course = makeCourse('classic'), trickyRand = undefined) {
+  // room (Phase 2.5): another room's obstacles ({ top, bottoms }), or null for the bedroom.
+  reset(course = makeCourse('classic'), trickyRand = undefined, room = null) {
     this.course = course;
+    this.room = room;
+    this.hold = false;          // the corridor's landlord: no new pairs while his doors come
+    this.cap = undefined;       // ...and the speed eases down to this (px/s) and holds there
+    this.easeRate = undefined;  // px/s², while easing to or back from the cap
     this.pairs = [];
     this.passedCount = 0; // pairs cleared this round (the score without bonuses)
     this.spawned = 0;     // pairs made this round
@@ -41,7 +46,13 @@ export class Obstacles {
     this.bites = bites;
     let s = this.course.speed(bites, this.passedCount);
     if (!this.course.trickyOn()) {
-      this.speed = s;
+      if (this.easeRate === undefined) {
+        this.speed = s;
+        return;
+      }
+      // The landlord's cap: ease down to it, hold, then ease back up after.
+      this.target = this.cap === undefined ? s : Math.min(s, this.cap);
+      if (this.speed === undefined) this.speed = this.target;
       return;
     }
     const T = CONFIG.TRICKY;
@@ -93,14 +104,15 @@ export class Obstacles {
       const [lo, hi] = topRange(gap);
       gapTop = Math.round(Math.min(hi, Math.max(lo, gapTop, this.lastCentre - T.BAT.NEXT_RISE - gap / 2)));
     }
-    let bottomKey = this.course.rand() < 0.5 ? 'bedpost' : 'coil';
+    const keys = this.room ? this.room.bottoms : ['bedpost', 'coil'];
+    let bottomKey = this.course.rand() < 0.5 ? keys[0] : keys[1];
     // The swaying line and the gecko stand on a bedpost (no coil smoke to refit as the gap moves).
     const forced = kind === 'line' || kind === 'gecko';
     if (forced) bottomKey = 'bedpost';
     if (CONFIG.GAME_FEEL) {
       // Never more than MAX_SAME_IN_ROW of the same bottom obstacle in a row.
       if (!forced && bottomKey === this.lastKey && this.sameRun >= CONFIG.FEEL.MAX_SAME_IN_ROW) {
-        bottomKey = bottomKey === 'bedpost' ? 'coil' : 'bedpost';
+        bottomKey = bottomKey === keys[0] ? keys[1] : keys[0];
       }
       this.sameRun = bottomKey === this.lastKey ? this.sameRun + 1 : 1;
       this.lastKey = bottomKey;
@@ -131,6 +143,10 @@ export class Obstacles {
     if (this.course.trickyOn() && this.speed !== this.target) {
       const step = CONFIG.TRICKY.SPEED_EASE * dt;
       this.speed += Math.max(-step, Math.min(step, this.target - this.speed));
+    } else if (this.easeRate !== undefined) {
+      const step = this.easeRate * dt;
+      this.speed += Math.max(-step, Math.min(step, this.target - this.speed));
+      if (this.cap === undefined && this.speed === this.target) this.easeRate = undefined; // back to normal
     }
     const dx = this.speed * dt;
     const period = CONFIG.OBSTACLE_WIDTH + this.course.spacing();
@@ -138,7 +154,7 @@ export class Obstacles {
     for (const p of this.pairs) p.x -= dx;
     this.nextX -= dx;
 
-    while (this.nextX < CONFIG.WIDTH + period) {
+    while (!this.hold && this.nextX < CONFIG.WIDTH + period) {
       this.spawn(this.nextX);
       this.nextX += period;
     }
@@ -174,13 +190,14 @@ export class Obstacles {
   rects(p) {
     const w = CONFIG.OBSTACLE_WIDTH;
     return {
-      top: { key: 'clothes', rect: { x: p.x, y: 0, w, h: p.gapTop } },
+      top: { key: this.room ? this.room.top : 'clothes', rect: { x: p.x, y: 0, w, h: p.gapTop } },
       bottom: { key: p.bottomKey, rect: { x: p.x, y: p.gapBottom, w, h: CONFIG.FLOOR_Y - p.gapBottom } },
     };
   }
 
   // Every solid box, tagged with what it belongs to ('clothes', 'bedpost' or
   // 'coil'; the coil's smoke box counts as 'coil' and also has smoke: true).
+  // The corridor: 'wrappers', 'buckets' or 'stove' (its asset key without "obstacle_").
   // Tricky pairs: 'line' (a swaying pair's clothes and bedpost), 'net',
   // 'gecko' (its tongue, while out) and 'spray' (Oga's hand and can).
   hitboxes() {
@@ -192,7 +209,7 @@ export class Obstacles {
       }
       const r = this.rects(p);
       for (const side of [r.top, r.bottom]) {
-        const key = p.kind === 'line' ? 'line' : side.key;
+        const key = p.kind === 'line' ? 'line' : side.key.replace(/^obstacle_/, '');
         for (const b of hitboxesFor(side.key, side.rect)) out.push({ ...b, key, top: side === r.top });
       }
       if (p.kind) out.push(...tricky.boxes(p));

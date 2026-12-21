@@ -703,6 +703,7 @@ GameAudio.prototype.synths = {
   agamaEyesOnYou() {},
   agamaEyesOnYouShort() {},
   whoSprayThisOne() {},
+  landlordDonCome() {},
 };
 
 export const audio = new GameAudio();

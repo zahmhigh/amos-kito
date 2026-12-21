@@ -16,6 +16,7 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 - **Flap gently.** Every flap is noise, and noise wakes the sleeping man. His mood shows in a small bubble above his head: "Zzz", then "Hmm...", then "Who dey there?!" (he opens his eyes). Push him too far and he swats: a band across the room at Amos's height pulses red, the shadow of his two hands slides in to frame it, then the hands clap shut on it. Be out of that band when they meet, or *Dem don slap you!* See [Noise and the swat](#noise-and-the-swat).
 - After your first 20 Bites, the game speeds up and the gaps narrow as your score climbs.
 - **Tricky obstacles** come after 20 Bites: a clothes line that sways, a torn mosquito net, an electric mosquito bat, a wall gecko (agama) and Oga's insecticide spray. Each one warns you first. See [Phase 2.4](#phase-24-tricky-obstacles-after-20-bites-tricky_).
+- **A second room**, the Face-me-I-face-you corridor, opens at 1,000 total Bites (switched off for now; see [Phase 2.5](#phase-25-the-face-me-i-face-you-corridor)).
 - After a crash, tap **Fly again** to restart. It's always in the same spot, so you can tap it without looking. **Share score** sends your score to friends, and **Leaderboard** opens the board.
 - Beat your best and a **New best!** strip appears above your score, with its own **Share score** button (which then replaces the small one next to **Leaderboard**, so there's only ever one).
 - **Leaderboard.** Each time you set a new best without a name, the game asks for one to put on the board. Once you have a name, every new best posts itself. There are two boards: **This week** (starts over every Monday, 12am Lagos time) and **All time**. The trophy on the title screen opens them too.
@@ -30,8 +31,9 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 | N | Debug: start the NEPA power event now |
 | W | Debug: the sleeper swats now, at Amos's height (D shows the band) |
 | 1–5 | Debug: the next pair made is a tricky obstacle: 1 swaying line, 2 net, 3 bat, 4 gecko, 5 spray |
+| L | Debug, in the corridor: the landlord comes now (once NEPA or a swat is over) |
 
-Using D, N, W or 1–5 during a round makes it a debug round: it sets no best and posts no score.
+Using D, N, W, L or 1–5 during a round makes it a debug round: it sets no best and posts no score.
 
 ## Run it locally
 
@@ -517,7 +519,49 @@ Against the local stack, Edge at 360x640, in the test tools (`ap24.mjs`, `fair24
 
 Before the corridor is built, the plan asks to count how many players want it. With `CORRIDOR_TEASER` on, the title screen shows a second calendar page under the Daily Room tile: the corridor's picture (`assets/rooms/corridor/tile_corridor.webp`, 480x387, shown as a small thumbnail), "Face-me-I-face-you", "Coming soon" and a red SOON stamp. How to fly moves down to make room. The tile shows wherever the Daily Room tile would (not during the guided first flight, a friend's challenge, the commit screen or the wardrobe), and on its own place if the Daily Room is off.
 
-A tap shakes the tile, shows "Landlord never open gate. Soon!" and sends `room_teaser_tap` (label `corridor`). The first time the tile shows in a session it sends `room_teaser_shown` (label `corridor`); the session number it was sent in is kept in `amoskito.teaserShown`, so a reload doesn't send it again. Both are on the Worker's list. See [Do players want the corridor?](#phase-2-metrics) for the query. The only new file in the first load is the tile picture (14 KB).
+A tap shakes the tile, shows "Landlord never open gate. Soon!" and sends `room_teaser_tap` (label `corridor`). The first time the tile shows in a session it sends `room_teaser_shown` (label `corridor`); the session number it was sent in is kept in `amoskito.teaserShown`, so a reload doesn't send it again. Both are on the Worker's list. See [Do players want the corridor?](#phase-2-metrics) for the query. The only new file in the first load is the tile picture (14 KB). Once `ROOM_CORRIDOR` is on, the tile becomes the way into the room and these two counters stop.
+
+### The room (`ROOM_CORRIDOR`, off)
+
+A second room: the corridor of a face-me-I-face-you house, with a neighbour asleep on his mat. The code is [`src/corridor.js`](src/corridor.js) and its numbers are in `CONFIG.CORRIDOR`. All the art (`assets/rooms/corridor/`) is 2x and drawn at half size.
+
+**Getting in.** The corridor opens at **1,000 total Bites** (the outfits' total). With `ROOM_CORRIDOR` on, the title tile shows "400 of 1,000 Bites to open" and a LOCKED stamp; a tap says how many more Bites are needed. From 1,000 Bites it says "Tap to enter · unranked": a tap loads the room and switches to it ("You dey the corridor"), and another tap goes back to the bedroom. The choice is kept in `amoskito.room`. Nothing of the room loads until it's chosen: its code (`corridor.js`, with its art table and sounds) and its nine pictures (`bg_corridor`, the neighbour asleep and awake, the three obstacles and the three door frames) are fetched on that tap, about 230 KB.
+
+**Unranked at launch.** A corridor round shows "Corridor · unranked" on its badge. It never sets a best, starts no run token and posts nothing to any board, so the weekly and all-time boards stay bedroom-only. Its Bites still count towards outfits and missions. If it is ranked later (`CORRIDOR.RANKED`), its run token already carries the room: `POST /api/runs` takes `room` (`bedroom` or `corridor`, anything else is refused), the Worker keeps it in the run's new `room` column, and a run started in the corridor can't post a score until the Worker's `RANKED_ROOMS` includes it, whatever mode it claims.
+
+**What's the same.** Physics, gaps, speed, the noise meter and swat, NEPA (the bulb and lantern sit at the same places in the corridor's picture), the fan and the outfits all work as in the bedroom. The neighbour breathes and wakes like the sleeper (240x102, left edge x = 118, feet on y = 620). The room has **no window**, so there's no moonlight in the dark and no dawn sky at the end. None of Phase 2.4's tricky obstacles appear here yet.
+
+**Obstacles.** The top one is always `obstacle_wrappers` (wrappers pegged on a line, 75x395, its bottom at the gap and the top cut off by the ceiling). The bottom one is, at random, `obstacle_buckets` (a stack of buckets and basins, 75x420) or `obstacle_stove` (a kerosene stove on a stool on a column of blocks, 71x420, treated as one column), the top at the gap and the base running off the floor. Hitboxes cover only the solid parts, with the usual cut corners: the wrappers are 62 px wide; the buckets have a 54 px core, their top rim and each basin's wider rim; the stove is burner, neck, tank, the stool's seat, then legs and blocks. Press **D** to see them.
+
+**"Landlord don come!"** The room's own event, on its own timer: first due 24–34 s into a round, then 40–55 s after each one ends.
+
+1. It waits until NEPA is idle and no swat is on, and then holds both off until it's over.
+2. No more pairs are made. The scroll eases down to 180 px/s (or stays slower) and holds there. Once the last pair is passed, three loud knocks and the banner "Landlord don come!".
+3. Five doors scroll in, 200 px apart. Each is drawn 170x416 with its top at y = 224, so it stands on the floor. At 180 px/s every door is on screen at least 1.38 s before Amos reaches it.
+4. Every door enters **open**. Most **slam**: half shut for 0.08 s, then shut, with a bang and a tiny shake, at least 0.8 s (plus 0.1–0.35 s at random) before Amos reaches them. A shut door is safe at any height.
+5. One or two doors (never the first, never two in a row) **stay open**. From the moment they show they rattle and creak, so the player can tell. Amos has to climb over them: only the open door's panel kills (its corners in image px (17,40), (155,61), (155,485), (17,828), 3 px in), never the frame, the dark doorway, the half-shut door or a shut one. A late door slams just after Amos is past it.
+6. Clearing the last door pays **+3 Bites** ("Landlord don go! +3"), and pairs start again after it. The first time a late door shows, "Door open? Fly pass on top!" appears for 2.6 s, once ever (`amoskito.doorHint`).
+
+The knock, creak and slam are synthesised (`knock`, `creak`, `slam`); a recording set in `AUDIO_FILES` replaces each. `AUDIO_FILES.landlordDonCome` is for the landlord's voice line, to play with the knocks; it's `null` until the recording is supplied.
+
+**Deaths.** `round_end` reports mode `corridor` and cause `wrappers`, `buckets`, `stove` or `door` (the Worker accepts them). The game over lines: "Na person wrapper you jam so.", "You wan fetch water?", "Kerosene cost, and you dey play." and "Landlord no send you.".
+
+**Score checks.** The Worker's limit for a corridor run allows +3 for each landlord that could have come (the first at 30 s, then one per 45 s: `LANDLORD_BONUS`, `FIRST_LANDLORD_S` and `LANDLORD_EVERY_S` in `SCORE_LIMIT`). Bedroom limits are unchanged.
+
+**Migration.** [`migrations/0008_run_room.sql`](migrations/0008_run_room.sql) only adds a column, `runs.room`. A bedroom run never writes it, so bedroom rounds start and post as before even if the Worker is deployed first; a corridor run can't start until it's applied. Apply it before turning `ROOM_CORRIDOR` on, or before ranking the corridor. Nothing new is kept about players (a run is deleted when it's claimed), so the privacy note doesn't change.
+
+### Tests run (Phase 2.5)
+
+Against the local stack, Edge at 360x640, in the test tools (`teaser25.mjs`, `ap25.mjs`, `lan25.mjs`, `game25.mjs`, `runs25.mjs`, `same25.mjs`, `load25.mjs`, `shots25.mjs`):
+
+- **Autopilot, 20 rounds in the corridor** (a pilot that aims for the gaps, dodges swats and climbs over any open door it sees): average **60.6 Bites** (median 65, best 101). Deaths: wrappers 14, swat 6; none at the buckets, stove or doors. It met 30 landlords and **survived all 30** (100%), +90 Bites. The same pilot in the bedroom averages 59.5 (clothes 12, swat 7, bat 1), so the room is no harder. A pilot that ignores the doors dies at the first late door in all 20 rounds.
+- **Every late door can be cleared from any height.** Seven patterns of late doors (each of doors 2–5 alone, and 2+4, 3+5, 2+5), Amos placed still at nine heights from y = 70 down to y = 634 (the lowest he can be without touching the floor) the moment the late door shows, tapping about 6.7 times a second: 63 of 63 cleared at 160 px/s, and 63 of 63 with the course at full speed (held at 180). From y = 634 at 180 px/s he still clears the panel's top by 21 px or more.
+- **Timing at 180 px/s:** each door on screen 1.38–1.42 s before Amos reaches it; each early door fully shut 0.93–1.08 s before. Hovering at y = 250, 420, 600 and 630 through five shut doors never killed. Flying into an open door kills with cause `door`.
+- **Unranked:** a 48-Bite corridor round left a best of 20 alone, fetched no run token and posted nothing; its Bites went to the outfits' total. The server refuses scores from corridor runs (and from classic-mode runs started in the corridor), stores the room in the run, refuses unknown rooms, and still posts bedroom rounds, with and without migration 0008 applied.
+- **The bedroom plays exactly as before:** 20 calm and 20 frantic rounds give the same scores, crashes, frame counts and hitbox at every frame as the live game, with `ROOM_CORRIDOR` off, on with the bedroom chosen, and on with the corridor chosen while still locked.
+- **First load** (the title screen, against the live game): one new file, the tile picture (13.9 KB). The code that switches rooms adds about 17 KB (5 KB gzipped). Nothing of the room is fetched until the tile is tapped with 1,000 Bites; then its 10 files load.
+- **Earlier suites** still pass: the Phase 2.3 checks 48/48, the Daily Room screens 55/55 and its API 40/40, the Phase 2.1 checks 47/47, and the "Coming soon" tile checks.
+- **Screenshots** in `screens/corridor/`: the tile (coming soon, locked, open, in the room); the room dark and lit; both bottom obstacles, with and without hitboxes; the knock banner; a door open, half shut and shut; Amos above a late door; the late door slamming behind him; "Landlord don go! +3"; the swat in the corridor; and the door game over.
 
 ## Sound
 
@@ -536,6 +580,8 @@ The `BUZZ_*` values in `config.js` tune all of this. To use a real recording ins
 The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`, and for Phase 2.1 `tick`, `chime`, `chimeBig`, `rooster`) replaces the synthesised version. Phase 2.1 adds four voice lines: `shakeBody` ("Shake body!"), `graduated` ("You don graduate!"), `eNoCatchAm` ("E no catch am!") and `ogaDonTire` ("Oga don tire"), which isn't played anywhere yet. A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
 
 Phase 2.4 adds three voice lines: `eShockYouAbi` ("E shock you abi?", a bat death), `agamaEyesOnYou` ("Agama eyes on you", a gecko death; `TRICKY.GECKO.VOICE` switches to the shorter take, `agamaEyesOnYouShort`) and `whoSprayThisOne` ("Who spray this one?", once per spray cloud Amos flies into). Its effects are synthesised: the bat's `crackle` warning and `zap` (a bat death plays it in place of the crash thud), the spray's `hiss`, and the gecko's `nod` and `tongue`.
+
+Phase 2.5's corridor synthesises the landlord's `knock`, a late door's `creak` and a door's `slam` (in `src/corridor.js`, loaded with the room). `landlordDonCome` ("Landlord don come!", with the knocks) is `null` until the recording is supplied.
 
 The game shows every voice line as text too, so it stays clear with the sound off.
 
@@ -622,7 +668,7 @@ Names must be 2 to 20 characters: letters, numbers, spaces and `. , ' - _ ! ? &`
 
 1. When a normal round starts, the game asks the server for a **run token**, saying the round's mode and rules version. The server stores both with its own clock time. Only `classic` runs can post. Guided, practice, Small small, challenge, recording and debug rounds never ask. The Daily Room has its own check (see [Fair play](#fair-play)).
 2. A score must come with that token. Each token works once and expires after 6 hours.
-3. The server works out how long the round lasted and refuses any score above what's possible in that time. The limit is one setting, `SCORE_LIMIT` at the top of [`worker/index.js`](worker/index.js): one obstacle pair per 1.4 s, plus 3 Bites per NEPA event (the first possible at 13 s, then at most one per 25 s), times a 1.5 margin for the speed-up, plus 5. For example, a 60 s round can claim at most 81 Bites; a perfect one gets about 59. Runs started under rules version 2 (`DODGE_REWARD` on; `RULES` in the Worker) may claim `DODGE_BONUS` (4) more. An unknown rules version is refused when the run starts. Runs stored before [`migrations/0005_run_rules.sql`](migrations/0005_run_rules.sql) count as classic, rules 1.
+3. The server works out how long the round lasted and refuses any score above what's possible in that time. The limit is one setting, `SCORE_LIMIT` at the top of [`worker/index.js`](worker/index.js): one obstacle pair per 1.4 s, plus 3 Bites per NEPA event (the first possible at 13 s, then at most one per 25 s), times a 1.5 margin for the speed-up, plus 5. For example, a 60 s round can claim at most 81 Bites; a perfect one gets about 59. Runs started under rules version 2 (`DODGE_REWARD` on; `RULES` in the Worker) may claim `DODGE_BONUS` (4) more. An unknown rules version is refused when the run starts. Runs stored before [`migrations/0005_run_rules.sql`](migrations/0005_run_rules.sql) count as classic, rules 1. A run started in the corridor may also claim `LANDLORD_BONUS` (3) for each landlord that could have come; it can't post at all while the corridor is unranked.
 4. Submissions are rate-limited per account (12 a minute, 300 an hour) and per IP address (60 a minute), and new names per IP address (30 an hour). The per-IP limits are generous because Nigerian mobile networks put many phones behind one address. They're in `RATE_LIMITS`.
 
 The sleeper's swat needs no change here: it can only end rounds early, never add Bites or speed Amos up, so honest scores stay under the same limit. (In the 40 test rounds for [Noise and the swat](#noise-and-the-swat), every score was under it.)
@@ -649,7 +695,7 @@ npx wrangler d1 execute amos-kito --remote --command "DELETE FROM bests WHERE pl
 
 **Recording mode** (`?record=1`) leaves out the HTML screens, so promo clips keep the canvas-drawn game over screen. It also sends no usage counters, counts no sessions and never shows the home screen note.
 
-If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing. Phase 2 adds four, and they only add columns or tables: `0004_event_details.sql` (the counters' mode, gaps, cause, first session), `0005_run_rules.sql` (each run's mode and rules version), `0006_daily_room.sql` (the Daily Room's tries) and `0007_progress.sql` (the outfits' server copy and recovery keys). Apply each before deploying the Worker that uses it, or saving counters, starting rounds or the Daily Room will fail:
+If you change the tables, add a new file to `migrations/` and apply it to the live database **before** pushing. Phase 2 adds five, and they only add columns or tables: `0004_event_details.sql` (the counters' mode, gaps, cause, first session), `0005_run_rules.sql` (each run's mode and rules version), `0006_daily_room.sql` (the Daily Room's tries), `0007_progress.sql` (the outfits' server copy and recovery keys) and `0008_run_room.sql` (each run's room). Apply each before deploying the Worker that uses it, or saving counters, starting rounds or the Daily Room will fail:
 
 ```powershell
 npx wrangler d1 migrations apply amos-kito --remote
@@ -714,10 +760,10 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 
 | Field | Column | Values | On |
 | --- | --- | --- | --- |
-| mode | `mode` | `classic` (the normal game), `guided` (guided first flight), `learner` (Small small), `practice` (the guided opening replayed after crashes, or a Daily Room practice), `daily` (the Daily Room's official flight), `challenge` (Beat my round), and later `chill` | both |
+| mode | `mode` | `classic` (the normal game), `guided` (guided first flight), `learner` (Small small), `practice` (the guided opening replayed after crashes, or a Daily Room practice), `daily` (the Daily Room's official flight), `challenge` (Beat my round), `corridor` (a round in the corridor, Phase 2.5), and later `chill` | both |
 | first session | `first_session` | `1` in the device's first session, else `0` | both |
 | gaps cleared | `gaps` | obstacle pairs passed: the score without NEPA or dodge bonuses | `round_end` |
-| what killed Amos | `cause` | `floor`, `clothes`, `bedpost`, `coil`, `smoke` (the coil's smoke), `swat`, and from Phase 2.4 `line` (the swaying clothes line), `net`, `bat`, `gecko` and `spray` (Oga's hand and can; the cloud itself never kills) | `round_end` |
+| what killed Amos | `cause` | `floor`, `clothes`, `bedpost`, `coil`, `smoke` (the coil's smoke), `swat`, from Phase 2.4 `line` (the swaying clothes line), `net`, `bat`, `gecko` and `spray` (Oga's hand and can; the cloud itself never kills), and from Phase 2.5 the corridor's `wrappers`, `buckets`, `stove` and `door` | `round_end` |
 
 **Phase 2 counters.** These are allowed by the Worker and listed in [`src/track.js`](src/track.js) now; each is only sent once its feature exists and is switched on.
 

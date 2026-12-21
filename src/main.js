@@ -147,6 +147,8 @@ window.addEventListener('keydown', (e) => {
     game.debugNepa(); // debug: trigger the NEPA event now
   } else if (e.code === 'KeyW') {
     game.debugSwat(); // debug: the sleeper swats now
+  } else if (e.code === 'KeyL') {
+    game.debugLandlord(); // debug, in the corridor: the landlord comes now
   } else if (/^Digit[1-5]$/.test(e.code)) {
     // debug: this tricky obstacle is the next pair (1 line, 2 net, 3 bat, 4 gecko, 5 spray)
     game.debugTricky(CONFIG.TRICKY.ORDER[Number(e.code.slice(5)) - 1]);

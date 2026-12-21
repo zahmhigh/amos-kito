@@ -208,7 +208,18 @@ class LearnerCourse extends Course {
 // dailyPractice | challenge. level: Small small's level (0: off); a Small
 // small player flies the Daily Room and its practice at their level.
 // opts: { rand, byGaps } for a seeded room (src/rng.js).
+// Phase 2.5: the corridor plays the normal game's course, without Phase 2.4's
+// tricky obstacles (its own event is the landlord's doors, src/corridor.js).
+class CorridorCourse extends Course {
+  constructor(opts) {
+    super('corridor', opts);
+  }
+
+  trickyOn() { return false; }
+}
+
 export function makeCourse(mode, level = 0, opts = {}) {
+  if (mode === 'corridor') return new CorridorCourse(opts);
   if (mode === 'guided' || mode === 'practice') return new GuidedCourse(mode, opts);
   if (mode === 'learner') return new LearnerCourse(level, opts);
   if (mode === 'daily' || mode === 'dailyPractice') {

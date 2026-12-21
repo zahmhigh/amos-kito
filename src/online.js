@@ -91,8 +91,10 @@ export const online = {
   // Start a round on the server. Resolves to the round id, or null if offline.
   // A run token for a ranked round, bound to its mode and rules version
   // (CONFIG.rulesVersion()), so the server checks it by the rules it's played with.
-  startRun({ mode = 'classic', rules = 1 } = {}) {
-    return api('/api/runs', { method: 'POST', body: { mode, rules } }).then((d) => d.run, () => null);
+  // room (Phase 2.5): sent only for a room other than the bedroom.
+  startRun({ mode = 'classic', rules = 1, room = null } = {}) {
+    const body = room ? { mode, rules, room } : { mode, rules };
+    return api('/api/runs', { method: 'POST', body }).then((d) => d.run, () => null);
   },
 
   // Claim a name and post the round just played.

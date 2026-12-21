@@ -139,10 +139,11 @@ export function shareMessage(score) {
 }
 
 // "18 gaps + 3 NEPA + 2 dodge = 23 Bites" (DODGE_REWARD's score breakdown).
-export function breakdownText({ gaps, nepa, dodge, score }) {
+export function breakdownText({ gaps, nepa, dodge, score, landlord = 0 }) {
   const parts = [`${gaps} ${gaps === 1 ? 'gap' : 'gaps'}`];
   if (nepa) parts.push(`${nepa} NEPA`);
   if (dodge) parts.push(`${dodge} dodge`);
+  if (landlord) parts.push(`${landlord} landlord`);
   return `${parts.join(' + ')} = ${score} ${score === 1 ? 'Bite' : 'Bites'}`;
 }
 
@@ -214,7 +215,51 @@ export class Game {
     this.lastLine = '';
     this.gameOverLine = '';
     this.ui = null; // HTML game-over card and leaderboard (src/ui.js); none while recording
+    // Phase 2.5 (ROOM_CORRIDOR): the room the player picked, and src/corridor.js
+    // once it (and its art) has loaded. Nothing of the room loads until then.
+    this.roomChoice = CONFIG.ROOM_CORRIDOR && !recording ? loadText(CONFIG.CORRIDOR.ROOM_KEY) : '';
+    this.corridor = null;
+    this.roomLoading = false;
+    this.room = null;          // the round's room: null for the bedroom
+    this.landlord = null;      // the corridor's "Landlord don come!" (src/corridor.js)
+    this.doorHintSeen = loadFlag(CONFIG.CORRIDOR.LANDLORD.HINT_KEY);
     this.resetRound();
+    if (this.roomChoice === 'corridor') this.chooseRoom('corridor');
+  }
+
+  // ---- Phase 2.5: rooms (ROOM_CORRIDOR) ----
+
+  // The corridor opens at 1,000 total Bites (the outfits' total).
+  roomUnlocked() {
+    return !!CONFIG.ROOM_CORRIDOR && progress.on && progress.total() >= CONFIG.CORRIDOR.UNLOCK_BITES;
+  }
+
+  // The next normal round is in the corridor.
+  inCorridor() {
+    return this.roomChoice === 'corridor' && !!this.corridor && this.roomUnlocked();
+  }
+
+  // Pick a room ('corridor', or '' for the bedroom). The corridor's code and
+  // art load first; the title screen switches once they have.
+  async chooseRoom(id) {
+    this.roomChoice = id === 'corridor' && this.roomUnlocked() ? 'corridor' : '';
+    saveFlag(CONFIG.CORRIDOR.ROOM_KEY, this.roomChoice);
+    if (this.roomChoice && !this.corridor) {
+      this.roomLoading = true;
+      try {
+        const mod = await import('./corridor.js');
+        await mod.loadCorridor();
+        this.corridor = mod;
+      } catch (e) {
+        this.roomChoice = ''; // couldn't load: stay in the bedroom
+      }
+      this.roomLoading = false;
+    }
+    if (this.state === 'title' || this.state === 'ready') {
+      const state = this.state;
+      this.resetRound();
+      this.state = state;
+    }
   }
 
   resetRound() {
@@ -227,7 +272,13 @@ export class Game {
     const level = this.isDailyMode() ? (this.learner.on ? this.learner.level : 0) : this.learner.level;
     this.course = makeCourse(this.roundMode, level, streams ? { rand: streams.course, byGaps: true } : {});
     this.mosquito.reset();
-    this.obstacles.reset(this.course, streams ? streams.tricky : undefined);
+    // Phase 2.5: the corridor's obstacles, neighbour and landlord; no window.
+    this.room = this.roundMode === 'corridor' && this.corridor ? this.corridor.ROOM : null;
+    this.obstacles.reset(this.course, streams ? streams.tricky : undefined, this.room);
+    this.nepa.setWindow(!this.room || this.room.window !== false);
+    this.landlord = this.room ? new this.corridor.Landlord() : null;
+    this.landlordBites = 0;
+    this.doorHintT = 0;
     this.obstacles.trickyAllowed = () => this.nepa.state === 'idle'; // Phase 2.4: never during NEPA
     this.nepa.reset(streams ? streams.nepa : undefined);
     this.official = false;     // flying today's one official Daily try
@@ -282,6 +333,7 @@ export class Game {
     if (this.forceMode) return this.forceMode;
     if (this.lessonPending()) return 'guided';
     if (this.challenge) return 'challenge'; // a friend's room, from a Beat my round link
+    if (this.inCorridor()) return 'corridor'; // Phase 2.5: the room the player picked
     if (this.learner.on) return 'learner';
     return 'classic';
   }
@@ -396,8 +448,10 @@ export class Game {
 
   // Whether this round can set a best and post a score: the normal game only,
   // never guided, Small small, practice, recording or debug rounds.
+  // Phase 2.5: the corridor is unranked at launch (CORRIDOR.RANKED).
   ranked() {
-    return this.roundMode === 'classic' && !this.debugRound && !this.recording;
+    const mode = this.roundMode === 'classic' || (this.roundMode === 'corridor' && CONFIG.CORRIDOR.RANKED);
+    return mode && !this.debugRound && !this.recording;
   }
 
   // Start the round: the first flap after the title or "tap to fly" screen.
@@ -417,7 +471,12 @@ export class Game {
         }
       });
     }
-    if (this.ui && this.ranked()) this.run = online.startRun({ mode: this.roundMode, rules: CONFIG.rulesVersion() });
+    if (this.ui && this.ranked()) {
+      // The run token is bound to the mode, the rules version and the room.
+      const run = { mode: this.roundMode, rules: CONFIG.rulesVersion() };
+      if (this.room) run.room = this.room.id;
+      this.run = online.startRun(run);
+    }
     track('round_start', undefined, undefined, { mode: this.mode(), first: sessions.first });
     this.flap();
   }
@@ -563,6 +622,13 @@ export class Game {
   }
 
   // Debug (W key): the sleeper swats now, at Amos's height.
+  // L (Phase 2.5): the landlord comes now (once NEPA and any swat are done).
+  debugLandlord() {
+    if (this.state !== 'playing' || !this.landlord) return;
+    this.debugRound = true;
+    this.landlord.force();
+  }
+
   debugSwat() {
     if (this.state !== 'playing' || !this.noise.on || this.noise.swat) return;
     this.debugRound = true; // a debug key: this round sets no best and posts no score
@@ -602,11 +668,20 @@ export class Game {
         // starts if its clap could come while Amos passes one.
         this.nepa.hold = this.obstacles.trickyPending();
         this.noise.hold = this.obstacles.trickyNear(this.obstacles.speed * (CONFIG.SWAT_WARNING_S + CONFIG.SWAT_CLAP_S));
+        // Phase 2.5: the landlord never overlaps NEPA, a swat or a pair.
+        if (this.landlord) {
+          this.landlord.pre(dt, { quiet: this.nepa.state === 'idle' && !this.noise.swat }, this.obstacles);
+          if (this.landlord.busy()) {
+            this.nepa.hold = true;
+            this.noise.hold = true;
+          }
+        }
         const bonus = this.nepa.update(dt, this.roundSeed !== null ? this.obstacles.passedCount : this.score);
         m.update(dt, this.nepa.gust()); // gusts move position, not flap speed
         this.obstacles.setBites(this.score); // difficulty ramp
         const passed = this.obstacles.update(dt, m.hitbox.x);
-        this.score += passed + bonus;
+        const landlord = this.landlord ? this.noteLandlord(dt) : 0;
+        this.score += passed + bonus + landlord;
         this.nepaBites += bonus;
         if (passed) this.onPassed();
         this.noteTricky(dt);
@@ -671,6 +746,28 @@ export class Game {
     }
     if (ev.ended) track('swat_dodged'); // the clap closed without him in it
     return ev;
+  }
+
+  // Phase 2.5: the landlord's doors move and slam; returns Bites earned (+3
+  // for clearing the last door).
+  noteLandlord(dt) {
+    const L = CONFIG.CORRIDOR.LANDLORD;
+    this.doorHintT = Math.max(0, this.doorHintT - dt);
+    this.landlord.post(dt, this.obstacles.speed, this.mosquito.hitbox, this.obstacles);
+    let bites = 0;
+    for (const e of this.landlord.take()) {
+      if (e.sound) audio.play(e.sound);
+      if (e.shake) this.shake(L.SLAM_SHAKE_PX, L.SLAM_SHAKE_S);
+      if (e.bonus) bites += e.bonus;
+    }
+    if (!this.doorHintSeen && this.landlord.lateShowing()) {
+      this.doorHintSeen = true;
+      saveFlag(L.HINT_KEY);
+      this.doorHintT = L.HINT_S;
+    }
+    if (bites) audio.play('chime');
+    this.landlordBites += bites;
+    return bites;
   }
 
   // Phase 2.4: the tricky obstacles' sounds, first-meeting cards and the spray cloud.
@@ -923,6 +1020,7 @@ export class Game {
     for (const e of this.obstacles.ellipses()) {
       if (boxInEllipse(hb, e)) return e.key; // the bat's racket head, while it sweeps
     }
+    if (this.landlord && this.landlord.hit(hb)) return 'door'; // an open door's panel (Phase 2.5)
     return null;
   }
 
@@ -1151,8 +1249,8 @@ export class Game {
 
   // "18 gaps + 3 NEPA + 2 dodge = 23 Bites" (DODGE_REWARD), when there are bonuses.
   breakdown() {
-    if (!CONFIG.DODGE_REWARD || (!this.nepaBites && !this.dodgeBites)) return '';
-    return breakdownText({ gaps: this.obstacles.passedCount, nepa: this.nepaBites, dodge: this.dodgeBites, score: this.score });
+    if (!CONFIG.DODGE_REWARD || (!this.nepaBites && !this.dodgeBites && !this.landlordBites)) return '';
+    return breakdownText({ gaps: this.obstacles.passedCount, nepa: this.nepaBites, dodge: this.dodgeBites, score: this.score, landlord: this.landlordBites });
   }
 
   // The tag shown on unranked modes ('' for the normal game).
@@ -1163,6 +1261,7 @@ export class Game {
     if (this.roundMode === 'challenge') return CONFIG.BEAT.LABEL;
     if (this.roundMode === 'guided' || this.roundMode === 'practice') return CONFIG.GUIDED.LABEL;
     if (this.roundMode === 'learner') return CONFIG.LEARNER.LABEL;
+    if (this.roundMode === 'corridor' && !CONFIG.CORRIDOR.RANKED) return CONFIG.CORRIDOR.LABEL;
     return '';
   }
 
@@ -1199,6 +1298,7 @@ export class Game {
     }
     this.nepa.drawWind(ctx); // behind the obstacles, so it never hides them
     this.obstacles.draw(ctx, { lit: this.nepa.isLit(), sway: this.nepa.clothesSway() });
+    if (this.landlord) this.landlord.drawDoors(ctx, this.nepa.isLit()); // Phase 2.5
     if (this.state === 'playing' || this.state === 'ready' || this.state === 'paused') {
       this.guide.drawWorld(ctx, { obstacles: this.obstacles, mosquito: this.mosquito, course: this.course });
     }
@@ -1238,7 +1338,7 @@ export class Game {
       ctx.fillStyle = '#ff4d4d';
       ctx.font = 'bold 12px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('DEBUG (D) · N = NEPA · W = swat · 1-5 = tricky', 8, H - 10);
+      ctx.fillText(`DEBUG (D) · N = NEPA · W = swat · ${this.landlord ? 'L = landlord' : '1-5 = tricky'}`, 8, H - 10);
     }
   }
 
@@ -1284,7 +1384,8 @@ export class Game {
   // Fixed bedroom background with the fan and sleeper on it. Only this layer
   // is darkened; obstacles and Amos are drawn on top afterwards.
   drawRoom(ctx) {
-    drawAsset(ctx, 'bg_room', { x: 0, y: 0, w: W, h: H });
+    const room = this.room; // Phase 2.5: the corridor, or null for the bedroom
+    drawAsset(ctx, room ? room.bg : 'bg_room', { x: 0, y: 0, w: W, h: H });
 
     // Fan: spinning image and a ~1 px shake while the power is on.
     const fanKey = this.nepa.isFanOn() ? 'fan_spin' : 'fan_still';
@@ -1296,23 +1397,25 @@ export class Game {
       h: CONFIG.FAN_H,
     });
 
-    // Sleeper breathing: the asleep image swells taller from the bed legs.
-    let sleeperKey = 'sleeper_awake';
-    let h = CONFIG.SLEEPER_H;
+    // Sleeper breathing: the asleep image swells taller from the bed legs
+    // (the corridor's neighbour, from his mat).
+    const s = room ? room.sleeper : { x: CONFIG.SLEEPER_X, bottom: CONFIG.SLEEPER_LEGS_Y, w: CONFIG.SLEEPER_W, h: CONFIG.SLEEPER_H };
+    let sleeperKey = room ? room.awake : 'sleeper_awake';
+    let h = s.h;
     if (!this.sleeperAwake()) {
-      sleeperKey = 'sleeper_asleep';
+      sleeperKey = room ? room.asleep : 'sleeper_asleep';
       h *= 1 + CONFIG.BREATH_SWELL * (0.5 - 0.5 * Math.cos(this.breathPhase()));
     }
     drawAsset(ctx, sleeperKey, {
-      x: CONFIG.SLEEPER_X,
-      y: CONFIG.SLEEPER_LEGS_Y - h,
-      w: CONFIG.SLEEPER_W,
+      x: s.x,
+      y: s.bottom - h,
+      w: s.w,
       h,
     });
 
     this.nepa.drawUnlitBulb(ctx);
     this.nepa.drawDarkness(ctx);
-    if (this.dawnT > 0) this.drawDawn(ctx);
+    if (this.dawnT > 0 && !(room && room.window === false)) this.drawDawn(ctx); // no window, no dawn
   }
 
   // GAME_FEEL, 100 Bites: the window glass turns to a dawn sky. Over the
@@ -1340,6 +1443,16 @@ export class Game {
 
   drawNepaHud(ctx) {
     this.nepa.drawHud(ctx, (text, x, y, size, color) => this.drawText(ctx, text, x, y, size, color));
+    if (this.landlord) {
+      this.landlord.drawHud(ctx, (text, x, y, size, color) => this.drawText(ctx, text, x, y, size, color));
+      if (this.doorHintT > 0) {
+        const L = CONFIG.CORRIDOR.LANDLORD;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, this.doorHintT / 0.3, (L.HINT_S - this.doorHintT) / 0.2);
+        this.drawText(ctx, L.HINT, W / 2, L.HINT_Y, 20, '#ffe08a');
+        ctx.restore();
+      }
+    }
     if (this.guide.current()) return; // the guided flight's words have the screen to themselves
     if (this.fanHintT > 0) {
       ctx.save();
@@ -1381,6 +1494,7 @@ export class Game {
     ctx.fillStyle = this.roundMode === 'learner' ? 'rgba(46,160,90,0.85)'
       : this.roundMode === 'daily' ? 'rgba(196,52,40,0.9)'
       : this.roundMode === 'challenge' ? 'rgba(150,80,190,0.88)'
+      : this.roundMode === 'corridor' ? 'rgba(150,92,40,0.9)'
       : 'rgba(40,110,190,0.85)';
     ctx.beginPath();
     ctx.roundRect ? ctx.roundRect(10, 12, w, 24, 12) : ctx.rect(10, 12, w, 24);
@@ -1630,6 +1744,7 @@ export class Game {
       ctx.restore();
     }
     this.obstacles.drawShapes(ctx); // the bat's head and the spray cloud (Phase 2.4)
+    if (this.landlord) this.landlord.drawShapes(ctx); // the open doors' panels (Phase 2.5)
     this.noise.drawBand(ctx);
     if (this.state !== 'gameover') {
       const hb = this.mosquito.hitbox;

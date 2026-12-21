@@ -93,9 +93,11 @@ export class Ui {
     this.beatBanner = $('#beat-banner');
     this.dailyCard = null; // the result card's Daily Room round, while it shows
     if (CONFIG.DAILY_ROOM) this.initDaily();
-    // Phase 2.5: the corridor's "Coming soon" tile (CORRIDOR_TEASER).
+    // Phase 2.5: the corridor's tile: "Coming soon" (CORRIDOR_TEASER), or with
+    // ROOM_CORRIDOR on, the way into the room.
     this.roomTile = $('#room-tile');
-    if (CONFIG.CORRIDOR_TEASER) this.initRoomTile();
+    this.roomTileOn = !!(CONFIG.CORRIDOR_TEASER || CONFIG.ROOM_CORRIDOR);
+    if (this.roomTileOn) this.initRoomTile();
     // Phase 2.3: the wardrobe and weekly missions (COSMETICS, MISSIONS).
     this.prog = progress.on ? new ProgressUi(this, game) : null;
     // Guided first flight (GUIDED_FLIGHT): Skip intro on its title screen,
@@ -154,13 +156,14 @@ export class Ui {
         }
       }
     }
-    if (CONFIG.CORRIDOR_TEASER) {
+    if (this.roomTileOn) {
       const room = s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.game.challenge && !(this.prog && this.prog.open());
       if (this.roomTile.hidden === room) {
         this.roomTile.hidden = !room;
         this.root.classList.toggle('room-tile-on', room);
         if (room) this.roomTileShown();
       }
+      if (room && CONFIG.ROOM_CORRIDOR) this.renderRoomTile();
     }
     if (this.prog) {
       this.prog.sync(s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.home.open());
@@ -182,16 +185,73 @@ export class Ui {
     this.roomTile.querySelector('.rt-sub').textContent = T.SOON;
     this.roomTile.setAttribute('aria-label', `${T.TITLE}. ${T.SOON}`);
     this.roomTile.addEventListener('click', () => {
+      if (CONFIG.ROOM_CORRIDOR) {
+        this.tapRoomTile();
+        return;
+      }
       track('room_teaser_tap', undefined, 'corridor');
       this.toast(T.TAP, 2600);
-      this.roomTile.classList.remove('knock');
-      void this.roomTile.offsetWidth; // restart the shake
-      this.roomTile.classList.add('knock');
+      this.knockTile();
     });
   }
 
-  // room_teaser_shown: once a session (track.js's sessions), the first time the tile shows.
+  knockTile() {
+    this.roomTile.classList.remove('knock');
+    void this.roomTile.offsetWidth; // restart the shake
+    this.roomTile.classList.add('knock');
+  }
+
+  // ROOM_CORRIDOR: locked under 1,000 total Bites; then a tap goes in (or back out).
+  tapRoomTile() {
+    const C = CONFIG.CORRIDOR;
+    const g = this.game;
+    if (g.roomLoading) return;
+    if (!g.roomUnlocked()) {
+      const left = Math.max(1, C.UNLOCK_BITES - (progress.on ? progress.total() : 0));
+      this.toast(C.TILE_LOCKED_TAP.replace('{left}', fmt(left)), 2600);
+      this.knockTile();
+      return;
+    }
+    g.chooseRoom(g.roomChoice === 'corridor' ? '' : 'corridor');
+    this.renderRoomTile();
+  }
+
+  renderRoomTile() {
+    const C = CONFIG.CORRIDOR;
+    const g = this.game;
+    let line = CONFIG.CORRIDOR_TILE.TITLE;
+    let sub;
+    let stamp;
+    if (!g.roomUnlocked()) {
+      const have = progress.on ? progress.total() : 0;
+      sub = C.TILE_LOCKED.replace('{need}', fmt(C.UNLOCK_BITES)).replace('{have}', fmt(have));
+      stamp = 'LOCKED';
+    } else if (g.roomLoading) {
+      sub = C.TILE_LOADING;
+      stamp = 'OPEN';
+    } else if (g.roomChoice === 'corridor') {
+      line = C.TILE_IN;
+      sub = C.TILE_IN_SUB;
+      stamp = 'IN';
+    } else {
+      sub = C.TILE_OPEN;
+      stamp = 'OPEN';
+    }
+    const key = `${line}|${sub}|${stamp}`;
+    if (key === this.roomTileKey) return;
+    this.roomTileKey = key;
+    this.roomTile.querySelector('.rt-line').textContent = line;
+    this.roomTile.querySelector('.rt-sub').textContent = sub;
+    this.roomTile.querySelector('.rt-stamp').textContent = stamp;
+    this.roomTile.classList.toggle('in', stamp === 'IN');
+    this.roomTile.classList.toggle('locked', stamp === 'LOCKED');
+    this.roomTile.setAttribute('aria-label', `${line}. ${sub}`);
+  }
+
+  // room_teaser_shown: once a session (track.js's sessions), the first time the
+  // "Coming soon" tile shows (not once the room itself is on).
   roomTileShown() {
+    if (CONFIG.ROOM_CORRIDOR) return;
     const key = CONFIG.CORRIDOR_TILE.SHOWN_KEY;
     const n = sessions.count;
     let last = null;
