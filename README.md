@@ -108,10 +108,10 @@ Kept simple since 22 December 2026. From top to bottom, in the 360x640 game spac
 
 - **The trophy and sound buttons**, and the logo.
 - **One status line** (y 160-210). Tapping it opens the leaderboard on This week. It says "You dey #1 this week · 109 Bites" when the player leads, otherwise "Best 42 · #1 Amos, 109", or "#1 this week: Amos, 109" with no best yet. With the leaderboard empty or out of reach it's "Best 42", or nothing without a best. A long name is cut short, never the numbers.
-- **Amos** hovering, and **Tap to fly** (y 383): the only gold words under the logo, with at least 24 px clear above and below.
-- **The Daily Room card** (y 432-476): the date, "Today's room #2" and a short status: "1 try", the score once flown ("95 Bites"), "No score" (left mid-flight), "Flying…" (in another tab), "Offline", or "New rules today · Reload". A friend's challenge takes this place while one is open.
+- **Amos** hovering at about y 250 (`TITLE_HOVER_Y`), and **Tap to fly** at y 330: the only gold words under the logo. The words sit between the wall calendar (bottom edge y 307) and the lantern (top y 349), and touch neither, nor Amos, at any point of the pulse or the bobbing. Only the drawing is higher: a round still starts with Amos at y 300, and he glides down to it in the first third of a second.
+- **The Daily Room card** (y 432-476): the date, "Today's room #2" and a short status. Until today's try is used it's cream paper with a chevron; after that it's dark and quiet. The status is "1 try", the score once flown ("95 Bites"), "No score" (left mid-flight), "Flying…" (in another tab), "Offline", or "New rules today · Reload". A friend's challenge takes this place while one is open.
 - **The sleeping man**, with nothing over him. The bed is drawn 17 px higher on this screen only (`TITLE_BED_LIFT`) and settles back as the round starts. It's a drawing: no hitbox moves.
-- **Three quiet buttons** (y 582-634): **Rooms**, **Missions** and **Wardrobe**. A red dot on Missions (a new week, or a mission just finished) or Wardrobe (a new outfit) clears once it's opened.
+- **Three quiet buttons** (y 582-634): **Rooms**, **Missions** and **Wardrobe**. A red dot shows only for something not seen yet: on Missions a new week's missions or a finished one, on Wardrobe a new outfit. It clears when that page is opened and stays cleared after a reload.
 
 **Features show gradually** (`SHOW_*` in the config; checked on the title screen, so a new one appears on the next visit):
 
@@ -329,9 +329,9 @@ One room a day, the same for everyone, with one official flight at it; and **Bea
 
 - **The card** on the title screen: the date, "Today's room #12" and "1 try". A shared link, `amoskito.app/daily/12`, opens the game on it (and the start sheet, if today's try is still open). An old room's link opens today's room. The Worker turns `/daily/12` into `/?daily=12` (`run_worker_first` in [`wrangler.jsonc`](wrangler.jsonc)).
 - **Warm-up first.** Tap to fly as usual plays a normal round (or the guided flight). Warm-ups never use today's room, and the room can't be practised until its official try is spent.
-- **Start sheet.** Tapping the card opens "Daily Room #12", "Everybody dey fly this same room today.", the week's attendance stamps with today's ringed, "One try only. If you leave or reload, e don go.", **Start official flight** and **Not now**. Only **Start official flight** and then the launch tap spend it: Start fetches the try from the server and the game waits on "tap to fly" with an **Official · Room #12** tag; a reload at that point keeps the try.
+- **Start sheet.** Tapping the card opens "Daily Room #12", "Same room for everybody today.", the week's attendance stamps with today's ringed, "One try only. If you leave or reload, e don go.", **Start official flight** and **Not now**. Only **Start official flight** and then the launch tap spend it: Start fetches the try from the server and the game waits on "tap to fly" with an **Official · Room #12** tag; a reload at that point keeps the try.
 - **The first three gaps are spacious for everyone** (`DAILY.OPENING_*`: 25% taller, each within 48 px of the last).
-- **Result card.** "Daily Room #12", a one-line recap of what got Amos, the score, the rank ("#4 of 41 today") and the round's emoji story. **Practise this room** sits where Fly again usually is, under "You fit practise now. E no dey count."; under it **Share today's result** and **Today's board**. A guest can put a name on today's board from the card. **Back to the normal game** leaves the room. When it's too much for the card, `fitDaily` in `src/ui.js` tightens it, then leaves out the Bites sum, the outfit or mission line and last the emoji story, so no line is cut off.
+- **Result card.** "Daily Room #12", a one-line recap of what got Amos, the score, the rank ("#4 of 41 today") and the round's emoji story. The gold button is **Share today's result**; under it **Practise** and **Today's board**, then "You fit practise now. E no dey count.", and last **Back to the normal game**. All of them ignore taps for the first 0.75 s, so a panic tap can't open the share sheet. With fewer than 10 players today the rank says just "#4 today" (`DAILY.TOTAL_FROM`). A guest can put a name on today's board from the card. When it's too much for the card, `fitDaily` in `src/ui.js` tightens it, then leaves out the Bites sum, the outfit or mission line, the crash line and last the emoji line, so no line is cut off.
 - **Afterwards** the card shows the score ("23 Bites"). It turns over to tomorrow's room by itself at midnight, Lagos time.
 - **Attendance stamps.** Seven, Monday to Sunday, one for each day the player launched the Daily Room. No streaks. The days are kept in `amoskito.dailyDays` (for Phase 2.3's outfits at 7, 30 and 100 days; `daily.totalDays()`).
 - **Today board.** A third tab next to This week and All time: today's official flights, equal scores sharing a place. Guests appear as "Guest mosquito". Small small flights aren't on it.
@@ -340,12 +340,12 @@ One room a day, the same for everyone, with one official flight at it; and **Bea
 ```
 Amos Kito, Daily Room #12
 23 Bites · 1 dodge · 1 NEPA survived
-🦟🦟🦟💡🦟👋💥
+🦟🦟🦟🦟💡👋💥
 Oga clap for me! How far you go reach?
 amoskito.app/daily/12
 ```
 
-Each 🦟 is 5 Bites, 💡 a NEPA event survived and 👋 a dodged swat, in the order they happened; the last sign is how the round ended (👏 Oga's clap, 💥 anything else, with "I no see road!" instead of "Oga clap for me!"). Nothing in it gives the room away.
+One line, never more than 12 emoji (`storyLine` in `src/daily.js`). Up to 40 Bites each 🦟 is 5 Bites; above that, each is 10. Then one 💡 for NEPA events survived and one 👋 for swats dodged, with a count when there's more than one (💡x4). If the mosquitoes would still pass 12 (from about 100 Bites), they get a count too: 🦟x13. The card shows the same line, and the last sign is how the round ended (👏 Oga's clap, 💥 anything else, with "I no see road!" instead of "Oga clap for me!"). Nothing in it gives the room away.
 
 ### Fair play
 
@@ -644,6 +644,8 @@ Checked against the local stack in Edge at 360x640, 390x844 and 320x568:
 - **Showing gradually,** the status line's four cases, the red dots clearing and coming back with new missions, and `room_teaser_shown` sent once, when the sheet opens.
 - **Sharing today's result:** with a share sheet, without one, without file sharing, closed, and failing.
 - **Play is unchanged:** 20 calm and 20 frantic autopilot rounds give the same scores, crashes and hitboxes at every frame as the version before. The Daily Room API 40/40 and screens 55/55, outfits and missions 48/48, and the Phase 2.1 checks also pass, with their selectors and words updated.
+
+**Polish, the same day:** "Tap to fly" and Amos moved up clear of the lantern, the cream Daily Room card, the new order of buttons on the Daily Room result, and the 12-emoji line. Checked at 360x640 and 320x568: the drawn pixels of "Tap to fly" and Amos over a full pulse and bob; the red dots before, during and after opening each page, and after a reload; results at 12, 40 and 95 Bites; the share text; every score from 0 to 1,500 staying within 12 emoji; and the same 40 autopilot rounds, unchanged.
 
 ## Sound
 

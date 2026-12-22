@@ -128,11 +128,17 @@ function plural(n, one, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-// The round's story for the shared result: one 🦟 per 5 Bites, 💡 for each
-// NEPA event survived and 👋 for each swat dodged, in the order they
-// happened, then how it ended (👏 Oga's clap, 💥 anything else).
-export function storyLine(story, cause) {
-  return `${story.join('')}${cause === 'swat' ? '👏' : '💥'}`;
+// The round in at most 12 emoji: a 🦟 per 5 Bites (per 10 above 40), one 💡 for
+// NEPA events survived and one 👋 for swats dodged, with a count when there's
+// more than one, then how it ended (👏 Oga's clap, 💥 anything else). When the
+// mosquitoes alone would pass 12 (100 Bites or so), they get a count too.
+export function storyLine({ score = 0, nepa = 0, dodges = 0, cause = '' }) {
+  const D = CONFIG.DAILY;
+  const n = Math.floor(score / (score > D.STORY_FEW ? D.STORY_EACH_MANY : D.STORY_EACH));
+  const one = (icon, count) => (count > 1 ? `${icon}x${count}` : count ? icon : '');
+  const rest = 1 + (nepa ? 1 : 0) + (dodges ? 1 : 0);
+  const flies = n + rest > D.STORY_MAX ? one('🦟', n) : '🦟'.repeat(n);
+  return `${flies}${one('💡', nepa)}${one('👋', dodges)}${cause === 'swat' ? '👏' : '💥'}`;
 }
 
 // "23 Bites · 1 dodge · 1 NEPA survived"
@@ -163,7 +169,7 @@ export function dailyShareText(r) {
   return [
     `Amos Kito, Daily Room #${r.room}`,
     summaryLine(r),
-    storyLine(r.story, r.cause),
+    storyLine(r),
     `${shout} How far you go reach?`,
     `${host}/daily/${r.room}`,
   ].join('\n');

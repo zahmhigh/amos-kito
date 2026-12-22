@@ -307,8 +307,6 @@ export class Game {
     this.obstacles.trickyAllowed = () => this.nepa.state === 'idle'; // Phase 2.4: never during NEPA
     this.nepa.reset(streams ? streams.nepa : undefined);
     this.official = false;     // flying today's one official Daily try
-    this.story = [];           // the shared result's emoji story: 🦟 per 5 Bites, 💡 NEPA, 👋 dodge
-    this.storyBites = 0;
     this.dodges = 0;           // swats dodged (paid or not)
     this.nepaCount = 0;        // NEPA events survived
     this.challengeResult = '';
@@ -734,13 +732,11 @@ export class Game {
           this.startDeath(hit);
           break;
         }
-        if (bonus) { this.nepaCount += 1; this.story.push('💡'); }
+        if (bonus) this.nepaCount += 1;
         if (ev.ended && !ev.debug) {
           this.dodges += 1;
-          this.story.push('👋');
           this.payDodge();
         }
-        this.noteStory();
         this.noteMilestones(before);
         this.noteProgress();
         break;
@@ -966,15 +962,6 @@ export class Game {
     if (this.mosquito.wear.includes('wings')) loadGold();
   }
 
-  // One 🦟 in the shared result's story for every 5 Bites.
-  noteStory() {
-    const each = CONFIG.DAILY.BITES_PER_MOSQUITO;
-    while (this.storyBites + each <= this.score) {
-      this.storyBites += each;
-      this.story.push('🦟');
-    }
-  }
-
   // GAME_FEEL: a chime and a pulse on the score every 10 Bites, bigger at 50
   // and 100; at 100 the window turns to dawn and the rooster crows.
   noteMilestones(before) {
@@ -1162,7 +1149,6 @@ export class Game {
       dodges: this.dodges,
       nepa: this.nepaCount,
       cause,
-      story: this.story.slice(),
     };
     if (this.official) {
       if (this.debugRound) daily.spoil(); // debug keys: the try is spent, the result doesn't count
@@ -1349,13 +1335,23 @@ export class Game {
     if (this.state !== 'gameover' && !covered) {
       const flashS = CONFIG.DEATH_FLASH_MS / 1000;
       const dying = this.state === 'dying';
+      // On the title screen he's drawn higher, clear of "Tap to fly", and
+      // comes down as the round starts. Only the drawing: his place and
+      // hitbox are the same as ever.
+      const rise = (CONFIG.TITLE_HOVER_Y - CONFIG.MOSQUITO_START_Y) * this.bedLift ** 2;
+      ctx.save();
+      ctx.translate(0, rise);
       this.noise.drawRings(ctx);
+      ctx.restore();
       if (!dying) this.noise.drawDanger(ctx); // the warning's red band, behind Amos
+      ctx.save();
+      ctx.translate(0, rise);
       if (!(dying && this.swatHold)) this.mosquito.draw(ctx, {
         flash: dying && this.deathT < flashS,
         dazed: dying && this.deathT >= flashS + CONFIG.DEATH_SPIN_S,
         crispy: dying && this.crispy && this.deathT >= flashS, // a bat death: burnt from the spin on
       });
+      ctx.restore();
       this.obstacles.drawClouds(ctx, { lit: this.nepa.isLit() }); // the spray cloud, over Amos
       // The hands go over Amos and the obstacles. A crash into something else
       // mid-swat takes them away; a swat death keeps the clap on screen.
@@ -1628,11 +1624,11 @@ export class Game {
     }
 
     // "Tap to fly": the main action, in the logo's gold, gently pulsing.
-    const pulse = 1 + 0.06 * Math.sin(this.time * 4);
+    const pulse = 1 + CONFIG.TITLE_TAP_PULSE * Math.sin(this.time * 4);
     ctx.save();
     ctx.translate(W / 2, CONFIG.TITLE_TAP_Y);
     ctx.scale(pulse, pulse);
-    this.drawText(ctx, 'Tap to fly', 0, 0, 40, '#ffc62e');
+    this.drawText(ctx, 'Tap to fly', 0, 0, CONFIG.TITLE_TAP_SIZE, '#ffc62e');
     ctx.restore();
   }
 

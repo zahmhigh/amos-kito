@@ -275,7 +275,12 @@ export const CONFIG = {
   SHOW_DAILY_BITES: 5,      // the Daily Room card: after this many Bites in one round (VETERAN_KEY)
   SHOW_ROW_ROUNDS: 3,       // Rooms, Missions, Wardrobe: after this many finished rounds
   SHOW_ALL_BEST: 5,         // a saved best this high shows everything
-  TITLE_TAP_Y: 383,         // "Tap to fly": nothing within 24 px above or below
+  // "Tap to fly" sits between the wall calendar (its bottom edge is y 307) and
+  // the lantern (top y 349), and touches neither at the top of its pulse.
+  TITLE_TAP_Y: 330,
+  TITLE_TAP_SIZE: 37,
+  TITLE_TAP_PULSE: 0.04,
+  TITLE_HOVER_Y: 250,       // Amos is drawn hovering here on the title screen; he still starts at MOSQUITO_START_Y
   TITLE_TAP_GUARD: 12,      // px round every button on the title screen where a tap doesn't start a round
   TITLE_BED_LIFT: 17,       // px the bed sits higher on the title screen, clear of the bottom buttons...
   TITLE_BED_LIFT_CORRIDOR: 38, // ...and the corridor's mat, which lies lower
@@ -457,7 +462,12 @@ export const CONFIG = {
     OPENING_GAPS: 3,         // the first three gaps are spacious for everyone...
     OPENING_GAP_MULT: 1.25,  // ...25% taller than GAP_SIZE (238 px)...
     OPENING_SHIFT: 48,       // ...each centre within 48 px of the last (the first, of Amos)
-    BITES_PER_MOSQUITO: 5,   // the shared result: one 🦟 per 5 Bites
+    // The result's emoji line: one 🦟 per 5 Bites up to 40, one per 10 above,
+    // and never more than 12 emoji in all.
+    STORY_EACH: 5,
+    STORY_FEW: 40,
+    STORY_EACH_MANY: 10,
+    STORY_MAX: 12,
     RETRY_S: 15,             // a result that failed to upload is retried this often
     HEARTBEAT_S: 1,          // a tab flying the official round says so this often...
     ALIVE_S: 90,             // ...so another tab opened meanwhile doesn't call it abandoned
@@ -476,14 +486,15 @@ export const CONFIG = {
     TILE_OFF: 'Today’s room is offline. Try again soon.',
     NEXT: 'Next room in {t}',
     COMMIT_TITLE: 'Daily Room #{n}',
-    COMMIT_TEXT: 'Everybody dey fly this same room today.',
+    COMMIT_TEXT: 'Same room for everybody today.',
     COMMIT_WARN: 'One try only. If you leave or reload, e don go.',
     START: 'Start official flight',
     NOT_NOW: 'Not now',
     LABEL: 'Official · Room #{n}',
     PRACTICE_LABEL: 'Practice · Room #{n}',
-    PRACTISE: 'Practise this room',
-    PRACTISE_NOTE: 'You fit practise now. E no dey count.', // over that button, on the result card
+    PRACTISE: 'Practise',
+    PRACTISE_NOTE: 'You fit practise now. E no dey count.', // under the result card's small buttons
+    TOTAL_FROM: 10,          // the result says "#2 of 14 today" from this many players; "#2 today" before
     NORMAL: 'Back to the normal game',
     SHARE: 'Share today’s result',
     BOARD: 'Today’s board',

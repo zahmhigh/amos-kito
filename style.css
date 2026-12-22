@@ -766,15 +766,15 @@ canvas {
   transition: opacity 0.2s;
 }
 #toast.show { opacity: 1; }
-#ui.on-title:not(.sheet-open) #toast { top: 214px; bottom: auto; } /* never over the sleeper or the buttons */
+#ui.on-title:not(.sheet-open) #toast { top: 372px; bottom: auto; } /* never over the sleeper or the buttons */
 
 /* ---- Title screen: "add to home screen" note (src/home.js) ----
-   Cream paper taped to the wall, over "Tap to fly". */
+   Cream paper taped to the wall under "Tap to fly", in the Daily Room card's place. */
 .home-note {
   position: absolute;
   z-index: 5;
   left: 24px;
-  top: 212px;
+  top: 353px;
   width: 312px;
   box-sizing: border-box;
   padding: 11px 10px 12px;
@@ -844,6 +844,7 @@ canvas {
 /* First the question; after "Add" on iPhone, the steps and an OK button. */
 .home-note .hn-ios,
 .home-note .hn-ok { display: none; }
+.home-note.steps .hn-text,
 .home-note.steps .hn-sub,
 .home-note.steps .hn-later,
 .home-note.steps .hn-add { display: none; }
@@ -873,7 +874,20 @@ canvas {
   white-space: nowrap;
 }
 .daily-tile::before { content: ""; position: absolute; inset: -4px 0; } /* a full-size tap area */
-.daily-tile.flash { box-shadow: 0 0 0 2px #ffe7c2; }
+/* Today's try still waiting: cream paper and a chevron, so it asks for a tap. */
+.daily-tile.open { background: #f7efd9; color: #2a1d14; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
+.daily-tile.open::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 3px 0 -1px;
+  border: solid #b3261e;
+  border-width: 2.5px 2.5px 0 0;
+  transform: rotate(45deg);
+}
+.daily-tile.flash { box-shadow: 0 0 0 3px #ffd23f; }
+#ui.note-open .daily-tile { visibility: hidden; } /* the home screen note takes its place */
 .dt-date { flex: none; font-weight: 600; opacity: 0.85; }
 .dt-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dt-status { flex: none; }
@@ -1037,24 +1051,26 @@ canvas {
 .cal .daily-rank.wait { font-size: 14px; font-weight: 800; color: var(--ink-soft); }
 .cal .daily-rank.bad { font-size: 14px; color: #b3261e; }
 .cal .daily-story { font-size: 22px; letter-spacing: 1px; line-height: 1.2; word-break: break-all; }
-.cal .actions .btn.primary.practise { font-size: 22px; }
-.cal .actions .btn[data-act="dshare"],
-.cal .actions .btn[data-act="today"] { flex: 1 1 auto; height: 50px; padding: 0 2px; font-size: 16px; letter-spacing: -0.3px; white-space: nowrap; }
-#ui .practise-note { margin-bottom: -2px; font-size: 16px; font-weight: 700; color: var(--ink-soft); }
-/* A Daily Room card: one more line by the buttons, and nothing under 16px. */
-.cal.daily .cal-body { bottom: 172px; }
+/* A Daily Room card's own buttons, and nothing on it under 16px. */
+.cal .daily-actions { bottom: 16px; gap: 0; }
+.daily-actions .btn.primary { font-size: 23px; }
+.daily-actions .row { margin-top: 12px; }
+.daily-actions .btn.secondary { flex: 1 1 0; height: 50px; padding: 0 2px; }
+#ui .practise-note { margin-top: 8px; font-size: 16px; font-weight: 700; color: var(--ink-soft); }
+.daily-actions .link-btn { min-height: 50px; }
+.cal.daily .cal-body { bottom: 222px; }
 .cal.daily .unit, .cal.daily .breakdown, .cal.daily .pl-text, .cal.daily .link-btn,
 .cal.daily .daily-rank.wait, .cal.daily .daily-rank.bad { font-size: 16px; }
 .cal.daily .post label { margin-bottom: 4px; font-size: 16px; letter-spacing: 0; text-transform: none; }
-.cal.daily .normal-btn { flex: none; min-height: 44px; margin-bottom: -6px; }
 /* When it's still too much for the card (src/ui.js fitDaily), in this order. */
 .cal.daily.tight .cal-body { gap: 3px; }
 .cal.daily.tight .headline { font-size: 27px; }
 .cal.daily.tight .num { font-size: 42px; }
 .cal.daily.tight .unit { margin-top: 0; }
-.cal.daily.tight .daily-story { font-size: 18px; }
+.cal.daily .daily-story { font-size: 20px; letter-spacing: 0; white-space: nowrap; }
 .cal.daily.no-breakdown .breakdown,
 .cal.daily.no-progress .progress-line,
+.cal.daily.no-line .line,
 .cal.daily.no-recap .daily-story { display: none; }
 .link-btn {
   align-self: center;

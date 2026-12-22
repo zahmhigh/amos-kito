@@ -98,9 +98,10 @@ export class ProgressUi {
     };
     if (CONFIG.COSMETICS) dot(this.wardrobeBtn, CONFIG.WARDROBE.BUTTON, progress.get().fresh.length > 0);
     if (CONFIG.MISSIONS) {
-      let seen = null;
-      try { seen = localStorage.getItem(CONFIG.MISSIONS_SEEN_KEY); } catch (e) { seen = this.missionsMark(); }
-      dot(this.missionsBtn, CONFIG.MISSIONS_TEXT.BUTTON, seen !== this.missionsMark());
+      let seen = '';
+      try { seen = localStorage.getItem(CONFIG.MISSIONS_SEEN_KEY) || ''; } catch (e) { seen = this.missionsMark(); }
+      seen = seen.split(' ');
+      dot(this.missionsBtn, CONFIG.MISSIONS_TEXT.BUTTON, this.missionsMark().split(' ').some((x) => !seen.includes(x)));
     }
   }
 

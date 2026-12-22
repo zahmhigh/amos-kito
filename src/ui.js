@@ -33,10 +33,10 @@ function el(tag, cls, text) {
 
 // Shrink a one-line heading until it fits its box (handwriting fonts differ
 // a lot in width between phones).
-function fitText(node, max) {
+function fitText(node, max, min = 20) {
   let size = max;
   node.style.fontSize = `${size}px`;
-  while (node.scrollWidth > node.clientWidth && size > 20) {
+  while (node.scrollWidth > node.clientWidth && size > min) {
     size -= 1;
     node.style.fontSize = `${size}px`;
   }
@@ -78,6 +78,11 @@ export class Ui {
     this.renderStatus();
     this.loadTitleTop();
     this.backdrop.addEventListener('click', () => this.closeSheets());
+    const D = CONFIG.DAILY;
+    for (const [act, text] of [['dshare', D.SHARE], ['practise', D.PRACTISE], ['today', D.BOARD], ['normal', D.NORMAL]]) {
+      $(`.daily-actions [data-act="${act}"]`).textContent = text;
+    }
+    $('.practise-note').textContent = D.PRACTISE_NOTE;
     this.card.addEventListener('click', (e) => this.onCardClick(e));
     $('#post-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -146,6 +151,7 @@ export class Ui {
     show(this.status, title && this.hasStatus && g.showsStatus());
     show(this.skipIntro, title && g.introOnTitle());
     show(this.titleRow, title && g.showsRow());
+    this.root.classList.toggle('note-open', this.home.open());
     if (CONFIG.DAILY_ROOM) {
       show(this.dailyTile, title && g.showsDaily() && !g.challenge);
       const banner = (title || s === 'ready') && this.board.hidden && !!g.challenge && g.roundMode === 'challenge';
@@ -500,6 +506,8 @@ export class Ui {
     dateEl.hidden = !date;
     $('.dt-line', tile).textContent = name;
     $('.dt-status', tile).textContent = status;
+    const st = daily.status();
+    tile.classList.toggle('open', st === 'open' || st === 'issued'); // cream: today's try is waiting
     tile.setAttribute('aria-label', [name, date, status].filter(Boolean).join(', '));
     if (!this.rooms.hidden) this.renderRooms();
   }
@@ -581,7 +589,7 @@ export class Ui {
           text = D.LEARNER_NOTE;
           rankEl.classList.add('wait');
         } else if (r.rank) {
-          text = `#${fmt(r.rank)} of ${fmt(r.total)} today`;
+          text = r.total >= D.TOTAL_FROM ? `#${fmt(r.rank)} of ${fmt(r.total)} today` : `#${fmt(r.rank)} today`;
         }
       }
     } else if (!c.official && r && r.state === 'submitted') {
@@ -590,8 +598,7 @@ export class Ui {
     }
     rankEl.textContent = text;
     rankEl.hidden = !text;
-    const shareBtn = $('.actions [data-act="dshare"]', this.card);
-    if (shareBtn) shareBtn.hidden = !(r && ['submitted', 'ended', 'failed'].includes(r.state));
+    $('.actions [data-act="dshare"]', this.card).hidden = !(r && ['submitted', 'ended', 'failed'].includes(r.state));
     this.fitCard();
   }
 
@@ -616,7 +623,7 @@ export class Ui {
     const r = daily.today();
     if (!r) return;
     const score = r.score || 0;
-    const text = dailyShareText({ room: r.room, score, dodges: r.dodges || 0, nepa: r.nepa || 0, story: r.story || [], cause: r.cause });
+    const text = dailyShareText({ room: r.room, score, dodges: r.dodges || 0, nepa: r.nepa || 0, cause: r.cause });
     track('daily_share', score);
     track('share_tap', score, 'daily');
     let file = null;
@@ -654,32 +661,11 @@ export class Ui {
     if (status === 'open' || status === 'issued') this.showCommit();
   }
 
-  // Set the card's buttons for a Daily Room round, or back to normal.
+  // The card's buttons: a Daily Room round has its own.
   setActions(dailyRound) {
-    const again = $('#btn-again');
-    const note = $('.practise-note', this.card);
-    note.textContent = CONFIG.DAILY.PRACTISE_NOTE;
-    note.hidden = !dailyRound;
     this.card.classList.toggle('daily', dailyRound);
-    const [share, board] = this.card.querySelectorAll('.actions .row .btn');
-    if (dailyRound) {
-      again.dataset.act = 'practise';
-      again.classList.add('practise');
-      again.textContent = CONFIG.DAILY.PRACTISE;
-      share.dataset.act = 'dshare';
-      share.textContent = CONFIG.DAILY.SHARE;
-      board.dataset.act = 'today';
-      board.textContent = CONFIG.DAILY.BOARD;
-    } else {
-      again.dataset.act = 'again';
-      again.classList.remove('practise');
-      again.textContent = 'Fly again';
-      share.dataset.act = 'share';
-      share.textContent = 'Share score';
-      share.hidden = false;
-      board.dataset.act = 'board';
-      board.textContent = 'Leaderboard';
-    }
+    $('.actions:not(.daily-actions)', this.card).hidden = dailyRound;
+    $('.daily-actions', this.card).hidden = !dailyRound;
   }
 
   // ---- Game over card ----
@@ -693,7 +679,7 @@ export class Ui {
   // tip (line is a crash tip), breakdown ("18 gaps + 3 NEPA + 2 dodge = 23
   // Bites"), offer (Small small's Yes/No), learnerMove ('down' | 'up' |
   // 'graduated') and level.
-  // DAILY_ROOM: daily ({ room, official, debug, story, cause, ... } for a
+  // DAILY_ROOM: daily ({ room, official, debug, cause, ... } for a
   // Daily Room round), challengeResult ("You beat Zamai by 4!"), canChallenge.
   showGameOver({ score, best, newBest, line, headline, run, ranked = true, label = '', tip = false,
     breakdown = '', offer = false, learnerMove = null, level = 0,
@@ -736,7 +722,7 @@ export class Ui {
     $('.unit', card).textContent = score === 1 ? 'Bite' : 'Bites';
     $('.newbest', card).hidden = !newBest;
     // One Share score only: the gold one in the New best! box, or else the small one.
-    if (!dailyRound) $('.actions [data-act="share"]', card).hidden = newBest;
+    $('.actions [data-act="share"]', card).hidden = newBest;
     card.classList.toggle('nb', newBest);
     $('.nb-num', card).textContent = fmt(score);
     $('.nb-unit', card).textContent = score === 1 ? 'Bite' : 'Bites';
@@ -754,16 +740,16 @@ export class Ui {
     beatBtn.textContent = CONFIG.BEAT.BUTTON;
     const normalBtn = $('.normal-btn', card);
     normalBtn.textContent = CONFIG.DAILY.NORMAL;
-    normalBtn.hidden = !dailyRound && !challengeResult && !chill;
+    normalBtn.hidden = !!dailyRound || (!challengeResult && !chill); // the Daily Room's is under its buttons
     tag.classList.remove('beat');
     if (dailyRound) {
       const D = CONFIG.DAILY;
-      tag.hidden = true; // the headline and the note over the button say it
+      tag.hidden = true; // the headline and the note under the buttons say it
       $('.headline', card).textContent = (dailyRound.official ? D.COMMIT_TITLE : D.PRACTICE_LABEL).replace('{n}', dailyRound.room);
       lineEl.textContent = recapLine(dailyRound.cause);
       lineEl.classList.remove('tip');
       const story = $('.daily-story', card);
-      story.textContent = storyLine(dailyRound.story, dailyRound.cause);
+      story.textContent = storyLine(dailyRound);
       story.title = summaryLine(dailyRound);
       story.hidden = false;
       bestEl.hidden = true;
@@ -785,6 +771,7 @@ export class Ui {
     this.shareImg = null;
     this.cardTimer = setTimeout(() => this.preparePoster(), 500); // ready before Share is tapped
     fitText($('.headline', card), 33);
+    if (dailyRound) fitText($('.daily-story', card), 20, 13); // one line, however wide this phone's emoji are
     this.fitCard();
 
     if (dailyRound && dailyRound.official && !dailyRound.debug && !online.player && !this.game.learner.on) {
@@ -835,10 +822,10 @@ export class Ui {
     if (document.activeElement === input) input.blur();
   }
 
-  // Ignore "Fly again" for a moment, so a tap meant for the game doesn't land
-  // on it as the card appears (the game has the same lock for taps elsewhere).
+  // Ignore "Fly again" (and all the Daily Room's buttons, Share first) for a
+  // moment, so a tap meant for the game doesn't land on one as the card appears (the game has the same lock for taps elsewhere).
   lockButtons() {
-    const btns = [$('#btn-again'), ...this.card.querySelectorAll('.offer button')];
+    const btns = [$('#btn-again'), ...this.card.querySelectorAll('.offer button, .daily-actions button')];
     for (const b of btns) b.disabled = true;
     clearTimeout(this.lockTimer);
     const ms = CONFIG.GAME_FEEL ? CONFIG.FEEL.RESTART_LOCK_MS : 350;
@@ -906,12 +893,12 @@ export class Ui {
   // A Daily Room result has the most on it. When it's too much for the card,
   // tighten it, then leave out the extras one by one, rather than cut lines off.
   fitDaily(card) {
-    const steps = ['tight', 'no-breakdown', 'no-progress', 'no-recap'];
+    const steps = ['tight', 'no-breakdown', 'no-progress', 'no-line', 'no-recap'];
     card.classList.remove(...steps);
     if (this.over.hidden || !card.classList.contains('daily')) return;
     this.over.style.setProperty('--drop', '0px');
     for (const s of steps) {
-      if (this.cardSpace() >= 0) return;
+      if (this.cardSpace() >= 4) return;
       card.classList.add(s);
     }
   }
