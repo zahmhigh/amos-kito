@@ -7,6 +7,7 @@ import { audio } from './audio.js';
 import { Ui } from './ui.js';
 import { daily } from './daily.js';
 import { seedFromText } from './rng.js';
+import { track } from './track.js';
 
 // Recording mode (?record=1, for making promo clips with tools/record-clip.js).
 // Off for real players: nothing below changes unless the address asks for it.
@@ -40,12 +41,14 @@ if (RECORD) import('./record.js').then((m) => m.install({ game, audio, canvas })
 
 // ---- Links (DAILY_ROOM) ----
 // amoskito.app/daily/12 arrives as ?daily=12 (worker/index.js): it opens
-// today's tile (an old room's link opens today's room too).
+// today's tile (an old room's link opens today's room too). So does the daily
+// reminder (sw.js), with from=reminder.
 // ?r=<seed>.<score>.<course version>&n=<name> is a Beat my round link: the
 // next round replays that room, with the score to beat.
 if (CONFIG.DAILY_ROOM && ui) {
   const q = new URLSearchParams(location.search);
   if (q.has('daily')) {
+    if (q.get('from') === 'reminder') track('reminder_opened');
     ui.fromDailyLink();
     history.replaceState(null, '', location.pathname);
   }

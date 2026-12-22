@@ -34,7 +34,8 @@ function isIos() {
   return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
-function standalone() {
+// Running from the home screen?
+export function standalone() {
   return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
     || navigator.standalone === true;
 }

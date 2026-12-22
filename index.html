@@ -75,6 +75,7 @@
         <button class="btn gold dc-start" type="button"></button>
         <button class="btn secondary dc-later" type="button"></button>
       </div>
+      <button class="link-btn remind-btn" type="button" hidden></button>
     </section>
 
     <!-- Phase 2.3 (COSMETICS, MISSIONS; src/progress.js): the wardrobe and
@@ -82,6 +83,7 @@
     <div id="title-extras" class="title-extras" data-ui hidden>
       <button id="open-wardrobe" class="pill" type="button" hidden></button>
       <button id="open-missions" class="pill" type="button" hidden></button>
+      <button id="toggle-chill" class="pill" type="button" hidden></button>
     </div>
     <section id="wardrobe" class="paper-panel" data-ui hidden role="dialog" aria-labelledby="wr-title">
       <span class="tape l" aria-hidden="true"></span><span class="tape r" aria-hidden="true"></span>
@@ -161,6 +163,11 @@
           <p class="daily-story" hidden></p>
           <button class="link-btn beat-btn" data-act="beat" hidden></button>
           <button class="link-btn normal-btn" data-act="normal" hidden></button>
+          <div class="mood" hidden>
+            <div class="mood-head"><p class="mood-q"></p></div>
+            <div class="mood-row"></div>
+            <p class="mood-thanks" role="status"></p>
+          </div>
           <div class="offer" hidden>
             <p class="offer-text"></p>
             <div class="row">
@@ -222,6 +229,7 @@
         <p id="join-msg" class="join-msg" role="status"></p>
         <button id="board-challenge" class="btn challenge">Challenge a friend</button>
         <p id="board-reset" class="reset"></p>
+        <button class="link-btn remind-btn" type="button" hidden></button>
         <button id="board-privacy" class="privacy-link">Privacy: what we keep</button>
       </div>
       <div class="ankara bottom" aria-hidden="true"></div>
@@ -240,7 +248,8 @@
         <li><b>A hashed IP address</b>, only to stop cheating and spam: to limit how often scores and names can be sent, and in a log of refused scores. We never store the address itself.</li>
         <li><b>Daily Room tries.</b> If you fly the Daily Room, your browser makes up a second random key, only for the game (not the device ID below). We keep a scrambled (hashed) copy of it with each day's try: the room, when you started and finished, your score, whether you flew it Small small, and your name if you have one. That is how we keep it to one official try a day and rank today's board.</li>
         <li><b>A copy of your outfits.</b> If you have a name on the leaderboard, we keep your total Bites, the days you've played, the outfits you've unlocked and the ones you wear, so a recovery code can bring them back on a new phone. We keep only a scrambled (hashed) copy of the code.</li>
-        <li><b>An anonymous device ID.</b> The first time you play, your phone makes up a random number. It isn't linked to your name or IP address. With it we count, per day: visits, rounds played and their scores, new bests, taps on Share and shares sent, names saved, and whether you used the "add to home screen" note. That tells us how many people play and come back. Nothing else goes with it.</li>
+        <li><b>Your phone's reminder address</b>, only if you turn on the daily reminder. Your browser makes an address that lets us send this phone the evening message, through the browser maker's own service (Google, Apple, Mozilla or Microsoft). We keep it with the scrambled Daily Room key, so we can skip you when you've already flown. Turn the reminder off and we delete it.</li>
+        <li><b>An anonymous device ID.</b> The first time you play, your phone makes up a random number. It isn't linked to your name or IP address. With it we count, per day: visits, rounds played and their scores, new bests, taps on Share and shares sent, names saved, whether you used the "add to home screen" note, whether you turned the daily reminder on or off or opened it, and, if you answer it, "How was that round?". That tells us how many people play and come back. Nothing else goes with it.</li>
       </ul>
       <h3>What we don't keep</h3>
       <ul>

@@ -1140,3 +1140,32 @@ canvas {
 .room-tile.locked .rt-stamp { color: #6b5a4a; border-color: #6b5a4a; }
 .room-tile.in { background: #ffe9b0; box-shadow: 0 0 0 2px #b3261e, 0 3px 10px rgba(0, 0, 0, 0.5); }
 .room-tile.in .rt-stamp { color: #1f7a3a; border-color: #1f7a3a; }
+
+/* ---- Phase 2.6 ---- */
+/* CHILL_MODE: a third title button; the three share the width. */
+.title-extras { gap: 6px; }
+.title-extras .pill { padding: 0 11px; font-size: 13.5px; white-space: nowrap; }
+.title-extras .pill.on { background: #147882; color: #fff; }
+.cal .tag.chill { background: #147882; }
+/* MOOD_QUESTION: "How was that round?" on the card. */
+.cal .mood { position: relative; padding: 6px 8px 8px; border-radius: 12px; background: rgba(42, 29, 20, 0.07); animation: note-in 0.25s ease-out; }
+.cal .mood-head { display: flex; align-items: center; justify-content: space-between; }
+.cal .mood-q { font-size: 14px; font-weight: 800; color: var(--ink); }
+.cal .mood-row { display: flex; gap: 5px; }
+#ui .mood-btn {
+  flex: 1 1 auto;
+  min-height: 38px;
+  padding: 0 4px;
+  border: 2px solid #2a1d14;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #2a1d14;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.cal .mood-thanks { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; color: #2e8a55; }
+.cal .mood.done .mood-head, .cal .mood.done .mood-row { visibility: hidden; }
+.cal .mood.done .mood-thanks { display: flex; }
+/* DAILY_REMINDERS */
+.daily-commit .remind-btn { min-height: 40px; margin-top: 4px; }
+.board-foot .remind-btn { display: block; min-height: 40px; margin: 0 auto; color: inherit; }

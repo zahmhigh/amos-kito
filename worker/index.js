@@ -14,6 +14,9 @@
 //   POST /api/daily/start          the launch tap     -> { ok, state }
 //   POST /api/daily/submit         the result         -> { state, score, rank, total, assist }
 //   POST /api/daily/abandon        reloaded mid-flight -> { state }
+//   GET  /api/reminders            the daily reminder's public push key -> { key }
+//   POST /api/reminders            turn it on: { endpoint, old? } -> 204
+//   POST /api/reminders/off        turn it off: { endpoint } -> 204
 //   GET  /daily/12                 a shared Daily link: redirects to /?daily=12
 //
 // Players are a name plus a secret key the phone keeps (sent as a Bearer
@@ -22,6 +25,7 @@
 // couldn't give in that time. Refusals are logged in the rejections table.
 
 import { sendWeeklyReport } from './report.js';
+import { REMINDER_CRON, sendReminders, reminderKey, addReminder, removeReminder, goodEndpoint } from './reminders.js';
 
 // ---- Settings ----
 
@@ -78,6 +82,7 @@ const RATE_LIMITS = {
   dailyPerIp: [120, 60],
   progressPerPlayer: [30, 60],
   recoverPerIp: [10, 3600],
+  remindersPerIp: [120, 60],
   eventsPerDevice: [20, 60],
   eventsPerDeviceDay: [500, 86400],
 };
@@ -116,6 +121,10 @@ const EVENTS = {
   // Phase 2.5: a new room's "Coming soon" tile on the title screen (label: the room).
   room_teaser_shown: ['corridor'],          // once a session, when the tile first shows
   room_teaser_tap: ['corridor'],            // each tap on it
+  // Phase 2.6: the daily reminder.
+  reminder_on: null,
+  reminder_off: null,
+  reminder_opened: null,                    // the game was opened from it
 };
 const EVENTS_PER_REQUEST = 25;
 
@@ -185,9 +194,11 @@ export default {
     }
   },
 
-  // Cron trigger (wrangler.jsonc): the weekly stats email, Fridays 8 PM Lagos.
+  // Cron triggers (wrangler.jsonc): the daily reminders, every evening from
+  // 8 PM Lagos, and the weekly stats email, Fridays 8 PM Lagos.
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(sendWeeklyReport(env, controller.scheduledTime));
+    if (controller.cron === REMINDER_CRON) ctx.waitUntil(sendReminders(env, controller.scheduledTime));
+    else ctx.waitUntil(sendWeeklyReport(env, controller.scheduledTime));
   },
 };
 
@@ -219,10 +230,36 @@ async function route(request, env, url) {
   if (p === '/api/daily/start' && m === 'POST') return dailyStart(request, env);
   if (p === '/api/daily/submit' && m === 'POST') return dailySubmit(request, env);
   if (p === '/api/daily/abandon' && m === 'POST') return dailyAbandon(request, env);
+  if (p === '/api/reminders' && (m === 'GET' || m === 'POST')) return reminder(request, env, m === 'POST');
+  if (p === '/api/reminders/off' && m === 'POST') return reminderOff(request, env);
   if (p === '/api/progress' && m === 'POST') return syncProgress(request, env);
   if (p === '/api/progress/code' && m === 'POST') return newRecoveryCode(request, env);
   if (p === '/api/progress/recover' && m === 'POST') return recoverProgress(request, env);
   throw new HttpError(404, 'not_found', 'Not found');
+}
+
+// ---- Phase 2.6: the daily reminder (worker/reminders.js) ----
+
+async function reminderLimit(request, env) {
+  if (!(await allow(env, `remind:ip:${await ipKey(request)}`, RATE_LIMITS.remindersPerIp))) {
+    throw new HttpError(429, 'rate', 'Too many requests. Try again in a minute.');
+  }
+}
+
+async function reminder(request, env, add) {
+  await reminderLimit(request, env);
+  const keyHash = await playKeyHash(request);
+  if (!add) return json({ key: await reminderKey(env) });
+  const body = await readJson(request);
+  if (!goodEndpoint(body.endpoint)) throw new HttpError(400, 'endpoint', 'Bad push address');
+  await addReminder(env, { endpoint: body.endpoint, old: body.old, keyHash });
+  return new Response(null, { status: 204 });
+}
+
+async function reminderOff(request, env) {
+  await reminderLimit(request, env);
+  await removeReminder(env, (await readJson(request)).endpoint);
+  return new Response(null, { status: 204 });
 }
 
 // ---- Phase 2.3: progress copies and recovery codes ----

@@ -35,6 +35,8 @@ class GameAudio {
     this.paused = false;   // game paused
     this.buffers = {};     // recorded one-shots, by key
     this.voices = new Set(); // recorded clips currently playing
+    this.rooms = new Set();  // rooms whose own sounds are wanted (CONFIG.ROOM_AUDIO)
+    this.wanted = new Set(); // files fetched, or being fetched
     this.noiseBuf = null;
     this.loops = null;
     this.fanOn = false;
@@ -181,6 +183,10 @@ class GameAudio {
     out.connect(this.master);
     this.nextFlyby = 0;
 
+    // The room's own sounds below go through here, to be lowered together.
+    L.room = this.gain(1);
+    L.room.connect(this.master);
+
     // Snoring: low-passed noise plus a low growl, swelling with each breath.
     const snoreN = this.noiseSource();
     const snoreF = this.filter('lowpass', 420, 4);
@@ -190,7 +196,7 @@ class GameAudio {
     L.snore = this.gain(0);
     snoreN.connect(snoreF).connect(L.snore);
     growl.connect(growlF).connect(growlG).connect(L.snore);
-    L.snore.connect(this.master);
+    L.snore.connect(L.room);
 
     // Neighbour's generator, far away: low hum with a slow wobble.
     const genA = this.osc('sawtooth', 49);
@@ -205,7 +211,7 @@ class GameAudio {
     L.gen = this.gain(0);
     genA.connect(genF);
     genB.connect(genBG).connect(genF);
-    genF.connect(L.gen).connect(this.master);
+    genF.connect(L.gen).connect(L.room);
 
     // Standing fan: airy noise plus a motor hum whose pitch spins up and down.
     const fanN = this.noiseSource();
@@ -215,7 +221,7 @@ class GameAudio {
     L.fan = this.gain(0);
     fanN.connect(fanF).connect(L.fan);
     L.motor.connect(motorG).connect(L.fan);
-    L.fan.connect(this.master);
+    L.fan.connect(L.room);
 
     const t = c.currentTime;
     for (const s of [L.buzzA, L.buzzB, wingAir, L.buzzPitch, L.buzzSwoop, drift, vib,
@@ -267,7 +273,7 @@ class GameAudio {
   }
 
   // ---- Per-step control from the game ----
-  // state: { buzz, flying, asleep, breathPhase, dark }
+  // state: { buzz, flying, asleep, breathPhase, dark, quiet }
   update(state) {
     if (!this.loops || this.ctx.state !== 'running') return;
     const L = this.loops;
@@ -278,7 +284,10 @@ class GameAudio {
       buzz = state.flying ? CONFIG.BUZZ_VOL : CONFIG.BUZZ_IDLE_VOL;
       if (this.voices.size) buzz *= CONFIG.BUZZ_DUCK;
     }
-    L.buzz.gain.setTargetAtTime(buzz, t, 0.05);
+    const quiet = state.quiet ? CONFIG.CHILL.QUIET : 1; // Chill mode's quieter room
+    L.buzz.gain.setTargetAtTime(buzz * quiet, t, 0.05);
+    const duck = [...this.voices].some((v) => CONFIG.DUCK_ROOM.includes(v.name)) ? CONFIG.ROOM_DUCK : 1;
+    L.room.gain.setTargetAtTime(duck * quiet, t, 0.05);
     if (state.flying) {
       if (!this.nextFlyby) this.nextFlyby = t + this.flybyGap();
       if (t >= this.nextFlyby) {
@@ -332,7 +341,7 @@ class GameAudio {
     const g = this.gain(CONFIG.VOICE_VOL);
     s.connect(g).connect(this.master);
     s.start(t);
-    const voice = { s, g };
+    const voice = { s, g, name };
     this.voices.add(voice);
     s.onended = () => this.voices.delete(voice);
   }
@@ -348,10 +357,22 @@ class GameAudio {
     this.voices.clear();
   }
 
-  // Recorded files from CONFIG.AUDIO_FILES (null entries are skipped).
+  // A room was picked: its own sounds may load now (or, before the first tap, with the rest).
+  loadRoom(id) {
+    this.rooms.add(id);
+    if (this.ctx) this.loadFiles();
+  }
+
+  // Recorded files from CONFIG.AUDIO_FILES (null entries are skipped). Those
+  // that belong to a room (CONFIG.ROOM_AUDIO) wait until it's picked.
   loadFiles() {
+    const waiting = new Set();
+    for (const [id, keys] of Object.entries(CONFIG.ROOM_AUDIO)) {
+      if (!this.rooms.has(id)) keys.forEach((k) => waiting.add(k));
+    }
     for (const [key, path] of Object.entries(CONFIG.AUDIO_FILES)) {
-      if (!path) continue;
+      if (!path || waiting.has(key) || this.wanted.has(key)) continue;
+      this.wanted.add(key);
       fetch(path)
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
         .then((ab) => new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)))

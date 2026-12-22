@@ -238,11 +238,19 @@ export const CONFIG = {
     nod: null,              // the gecko's two nods
     tongue: null,           // the gecko's tongue
     // Phase 2.5: the corridor's landlord.
-    landlordDonCome: null,  // "Landlord don come!" (voice line, to come; the banner shows meanwhile)
+    landlordDonCome: 'assets/audio/landlord_don_come.mp3', // "Landlord don come!" (1.4 s, after the three knocks)
     knock: null,            // three loud knocks on the gate (synthesised)
     creak: null,            // a late door rattling and creaking open (synthesised)
     slam: null,             // a door banging shut (synthesised)
   },
+
+  // Files that load only with their room (audio.loadRoom, called by src/corridor.js),
+  // never with the rest on the first tap.
+  ROOM_AUDIO: { corridor: ['landlordDonCome', 'knock', 'creak', 'slam'] },
+  // Voice lines that also lower the other room sounds (snoring, generator, fan)
+  // to ROOM_DUCK while they play. Every voice line lowers the buzz (BUZZ_DUCK).
+  DUCK_ROOM: ['landlordDonCome'],
+  ROOM_DUCK: 0.35,
 
   // Mute button (top right)
   MUTE_BTN: { x: 314, y: 14, w: 36, h: 36 },
@@ -712,7 +720,8 @@ export const CONFIG = {
       EVERY_S: [40, 55],     // ...and after each one ends, before the next
       MAX_SPEED: 180,        // px/s: the scroll eases down to this, and holds there, through the event
       EASE: 60,              // px/s², how fast the speed eases down to it
-      KNOCK_S: 1.3,          // three knocks, then the doors start coming
+      VOICE_AT_S: 0.72,      // three knocks (the third dies away by 0.7 s), then the voice line and banner...
+      KNOCK_S: 2.3,          // ...and once the 1.4 s line is over, the doors start coming
       BANNER_S: 1.8,         // each banner; gone before the first door reaches Amos
       BANNER_Y: 150,         // above the doors' tops (y 224), clear of Amos's way over them
       BANNER: 'Landlord don come!',
@@ -738,6 +747,49 @@ export const CONFIG = {
       HINT_Y: 112,
       HINT_KEY: 'amoskito.doorHint', // set once the hint has shown
     },
+  },
+
+  // ===================================================================
+  // --- Phase 2.6: the mood question, Chill mode and the daily reminder (README "Phase 2.6") ---
+
+  // "How was that round?" on the game over card (src/mood.js).
+  MOOD_QUESTION: true,
+  MOOD: {
+    SHARE: 0.3,              // of the players it could ask, about this share are asked...
+    EVERY_DAYS: 7,           // ...and nobody is drawn again within a week
+    MIN_ROUNDS: 3,           // rounds played on this phone before it may ask
+    WAIT_S: 3,               // the card must sit untouched this long: never in the middle of retries
+    TEXT: 'How was that round?',
+    ANSWERS: [['relaxing', 'Relaxing'], ['funny', 'Funny'], ['exciting', 'Exciting'], ['frustrating', 'Frustrating']],
+    SKIP: 'Skip',
+    THANKS: 'Thank you! Amos don hear.',
+    KEY: 'amoskito.mood',    // when it may next ask (ms)
+  },
+
+  // Chill mode: Small small's easiest settings for anyone, for as long as they
+  // like. No boards, no levels; Bites still count for outfits.
+  CHILL_MODE: true,
+  CHILL: {
+    QUIET: 0.5,              // the buzz and the room's sounds at this share of their volume
+    LABEL: 'Chill',
+    ON: 'Chill ✓',
+    TOAST_ON: 'Chill mode: slow, quiet, no leaderboard.',
+    TOAST_OFF: 'Back to the normal game.',
+    KEY: 'amoskito.chill',   // '1' while it's on
+  },
+
+  // The daily reminder (src/reminders.js, sw.js, worker/reminders.js): opt-in,
+  // from the home screen app only. Turning this off hides the button; to stop
+  // the sending too, take its cron out of wrangler.jsonc.
+  DAILY_REMINDERS: true,
+  REMINDERS: {
+    OFFER: 'Remind me every evening, 8 PM',
+    TURN_OFF: 'Daily reminder is on. Turn off',
+    TOAST_ON: 'Done! We go call you by 8 PM if you never fly.',
+    TOAST_OFF: 'No more reminders.',
+    DENIED: 'Your phone dey block notifications for Amos Kito. Allow am for settings.',
+    ERROR: 'E no work this time. Try again.',
+    KEY: 'amoskito.reminder', // this phone's push address, while it's on
   },
 
   // --- Storage ---

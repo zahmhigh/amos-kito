@@ -217,6 +217,7 @@ export class Game {
     this.ui = null; // HTML game-over card and leaderboard (src/ui.js); none while recording
     // Phase 2.5 (ROOM_CORRIDOR): the room the player picked, and src/corridor.js
     // once it (and its art) has loaded. Nothing of the room loads until then.
+    this.chill = !!CONFIG.CHILL_MODE && !recording && loadFlag(CONFIG.CHILL.KEY); // CHILL_MODE: the player picked it
     this.roomChoice = CONFIG.ROOM_CORRIDOR && !recording ? loadText(CONFIG.CORRIDOR.ROOM_KEY) : '';
     this.corridor = null;
     this.roomLoading = false;
@@ -244,6 +245,7 @@ export class Game {
   async chooseRoom(id) {
     this.roomChoice = id === 'corridor' && this.roomUnlocked() ? 'corridor' : '';
     saveFlag(CONFIG.CORRIDOR.ROOM_KEY, this.roomChoice);
+    if (this.roomChoice) this.keepChill(false); // Chill mode is in the bedroom
     if (this.roomChoice && !this.corridor) {
       this.roomLoading = true;
       try {
@@ -260,6 +262,19 @@ export class Game {
       this.resetRound();
       this.state = state;
     }
+  }
+
+  // CHILL_MODE: turn it on or off, from the title screen.
+  setChill(on) {
+    if (!CONFIG.CHILL_MODE || this.state !== 'title') return;
+    this.keepChill(on);
+    if (on && this.roomChoice) this.chooseRoom(''); // resets the round too
+    else this.resetRound();
+  }
+
+  keepChill(on) {
+    this.chill = on;
+    saveFlag(CONFIG.CHILL.KEY, on ? '1' : null);
   }
 
   resetRound() {
@@ -333,6 +348,7 @@ export class Game {
     if (this.forceMode) return this.forceMode;
     if (this.lessonPending()) return 'guided';
     if (this.challenge) return 'challenge'; // a friend's room, from a Beat my round link
+    if (this.chill) return 'chill';
     if (this.inCorridor()) return 'corridor'; // Phase 2.5: the room the player picked
     if (this.learner.on) return 'learner';
     return 'classic';
@@ -381,8 +397,9 @@ export class Game {
     }
   }
 
-  // Back to the normal game from the Daily Room or a challenge.
+  // Back to the normal game from the Daily Room, a challenge or Chill mode.
   normalGame() {
+    this.keepChill(false);
     this.challenge = null;
     this.dailyRoom = null;
     this.forceMode = null;
@@ -729,6 +746,7 @@ export class Game {
       asleep: !this.sleeperAwake(),
       breathPhase: this.breathPhase(),
       dark: !this.nepa.isLit(),
+      quiet: this.roundMode === 'chill',
     });
   }
 
@@ -894,7 +912,7 @@ export class Game {
 
   // Phase 2.3: the round as the progress save sees it.
   progressRound() {
-    const easy = this.roundMode === 'learner' || this.roundMode === 'guided';
+    const easy = ['learner', 'chill', 'guided'].includes(this.roundMode);
     return {
       id: this.roundId,
       bites: this.score,
@@ -1169,7 +1187,7 @@ export class Game {
     // (a guided round never sets a best, however well it went).
     if (!CONFIG.CRASH_TIPS || this.recording) return;
     if (Math.max(this.best, this.score) >= CONFIG.TIPS_UNTIL_BEST) return;
-    if (this.roundMode === 'learner') return; // Small small has its own lines
+    if (this.roundMode === 'learner' || this.roundMode === 'chill') return; // Small small has its own lines; Chill has no lessons
     this.tip = CONFIG.TIPS[this.crashCause] || '';
     const gaps = this.obstacles.passedCount;
     const c = this.openingCrashes;
@@ -1191,7 +1209,7 @@ export class Game {
   noteLearner() {
     this.learnerMove = null;
     this.offer = false;
-    if (!CONFIG.SMALL_SMALL || this.recording) return;
+    if (!CONFIG.SMALL_SMALL || this.recording || this.roundMode === 'chill') return;
     if (this.roundMode === 'learner') {
       this.learnerMove = this.learner.afterRound(this.score);
       if (this.learnerMove === 'graduated') {
@@ -1261,6 +1279,7 @@ export class Game {
     if (this.roundMode === 'challenge') return CONFIG.BEAT.LABEL;
     if (this.roundMode === 'guided' || this.roundMode === 'practice') return CONFIG.GUIDED.LABEL;
     if (this.roundMode === 'learner') return CONFIG.LEARNER.LABEL;
+    if (this.roundMode === 'chill') return CONFIG.CHILL.LABEL;
     if (this.roundMode === 'corridor' && !CONFIG.CORRIDOR.RANKED) return CONFIG.CORRIDOR.LABEL;
     return '';
   }
@@ -1495,6 +1514,7 @@ export class Game {
       : this.roundMode === 'daily' ? 'rgba(196,52,40,0.9)'
       : this.roundMode === 'challenge' ? 'rgba(150,80,190,0.88)'
       : this.roundMode === 'corridor' ? 'rgba(150,92,40,0.9)'
+      : this.roundMode === 'chill' ? 'rgba(20,120,130,0.9)'
       : 'rgba(40,110,190,0.85)';
     ctx.beginPath();
     ctx.roundRect ? ctx.roundRect(10, 12, w, 24, 12) : ctx.rect(10, 12, w, 24);

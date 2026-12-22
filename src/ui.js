@@ -14,6 +14,8 @@ import { shareMessage, legacyCopy } from './game.js';
 import { getImage } from './sprites.js';
 import { progress } from './progress.js';
 import { ProgressUi } from './wardrobe.js';
+import { mood } from './mood.js';
+import { reminders } from './reminders.js';
 import { daily, dailyShareText, storyLine, summaryLine, recapLine, untilText } from './daily.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -100,6 +102,8 @@ export class Ui {
     if (this.roomTileOn) this.initRoomTile();
     // Phase 2.3: the wardrobe and weekly missions (COSMETICS, MISSIONS).
     this.prog = progress.on ? new ProgressUi(this, game) : null;
+    if (CONFIG.CHILL_MODE) this.initChill();
+    if (CONFIG.MOOD_QUESTION) this.initMood();
     // Guided first flight (GUIDED_FLIGHT): Skip intro on its title screen,
     // How to fly on the title screen afterwards.
     this.skipIntro = $('#skip-intro');
@@ -168,7 +172,111 @@ export class Ui {
     if (this.prog) {
       this.prog.sync(s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.home.open());
     }
+    if (this.chillBtn) {
+      const on = this.game.chill;
+      if (this.chillBtn.classList.contains('on') !== on) this.renderChill();
+    }
     this.home.sync();
+  }
+
+  // ---- Chill mode (CHILL_MODE): a third button beside the wardrobe and missions ----
+
+  initChill() {
+    const C = CONFIG.CHILL;
+    this.chillBtn = $('#toggle-chill');
+    this.chillBtn.hidden = false;
+    this.renderChill();
+    this.chillBtn.addEventListener('click', () => {
+      this.game.setChill(!this.game.chill);
+      this.renderChill();
+      this.toast(this.game.chill ? C.TOAST_ON : C.TOAST_OFF, 2400);
+    });
+  }
+
+  renderChill() {
+    const on = this.game.chill;
+    this.chillBtn.textContent = on ? CONFIG.CHILL.ON : CONFIG.CHILL.LABEL;
+    this.chillBtn.classList.toggle('on', on);
+    this.chillBtn.setAttribute('aria-pressed', String(on));
+    this.chillBtn.setAttribute('aria-label', 'Chill mode');
+  }
+
+  // ---- "How was that round?" (MOOD_QUESTION, src/mood.js) ----
+
+  initMood() {
+    const M = CONFIG.MOOD;
+    this.moodEl = $('.mood', this.card);
+    $('.mood-q', this.moodEl).textContent = M.TEXT;
+    const btn = (id, label, cls) => {
+      const b = el('button', cls, label);
+      b.type = 'button';
+      b.addEventListener('click', () => this.answerMood(id));
+      return b;
+    };
+    $('.mood-row', this.moodEl).replaceChildren(...M.ANSWERS.map(([id, label]) => btn(id, label, 'mood-btn')));
+    $('.mood-head', this.moodEl).append(btn('skip', M.SKIP, 'link-btn'));
+  }
+
+  // The card has sat untouched for WAIT_S: ask, if this player is drawn and
+  // there's room for it.
+  askMood() {
+    if (this.over.hidden || document.hidden || this.blocking()) return;
+    if (['form', 'posting'].includes($('#post').dataset.state)) return;
+    const box = this.moodEl;
+    box.classList.remove('done');
+    box.hidden = false;
+    this.over.style.setProperty('--drop', '0px');
+    if (this.cardSpace() < 8 || !mood.draw()) box.hidden = true;
+    else {
+      // A tap already on its way to something else on the card isn't an answer.
+      const btns = box.querySelectorAll('button');
+      for (const b of btns) b.disabled = true;
+      setTimeout(() => { for (const b of btns) b.disabled = false; }, 400);
+    }
+    this.fitCard();
+  }
+
+  answerMood(id) {
+    track('mood', undefined, id);
+    if (id === 'skip') this.moodEl.hidden = true;
+    else {
+      $('.mood-thanks', this.moodEl).textContent = CONFIG.MOOD.THANKS;
+      this.moodEl.classList.add('done'); // same height, so nothing jumps
+    }
+    if (id === 'skip') this.fitCard();
+  }
+
+  // ---- The daily reminder (DAILY_REMINDERS, src/reminders.js) ----
+  // One button in two places: the commit screen, and the Today board.
+
+  initReminders() {
+    this.remindBtns = [...this.root.querySelectorAll('.remind-btn')];
+    for (const b of this.remindBtns) b.addEventListener('click', () => this.tapReminder());
+    reminders.refresh();
+  }
+
+  renderReminder() {
+    const show = reminders.available();
+    for (const b of this.remindBtns) {
+      b.hidden = !show || (b.closest('#board') && this.period !== 'today');
+      if (show) b.textContent = reminders.on ? CONFIG.REMINDERS.TURN_OFF : CONFIG.REMINDERS.OFFER;
+    }
+  }
+
+  async tapReminder() {
+    if (reminders.busy) return;
+    reminders.busy = true;
+    const R = CONFIG.REMINDERS;
+    let text;
+    if (reminders.on) {
+      await reminders.turnOff();
+      text = R.TOAST_OFF;
+    } else {
+      text = { on: R.TOAST_ON, denied: R.DENIED, error: R.ERROR }[await reminders.turnOn()];
+    }
+    reminders.busy = false;
+    this.renderReminder();
+    this.toast(text, 3200);
   }
 
   // The "add to home screen" note is up (the wall notice steps aside for it).
@@ -306,6 +414,7 @@ export class Ui {
     }, 1000);
     this.renderTile();
     daily.refresh();
+    this.initReminders();
   }
 
   // "Mon".."Sun" stamps for this week, filled in for each day flown.
@@ -392,6 +501,7 @@ export class Ui {
     $('.dc-error', this.commit).textContent = '';
     $('.dc-start', this.commit).disabled = false;
     this.stamps($('.stamps', this.commit));
+    this.renderReminder();
     this.commit.hidden = false;
   }
 
@@ -559,6 +669,8 @@ export class Ui {
     const tag = $('.tag', card);
     tag.hidden = !label;
     tag.classList.toggle('learn', label === CONFIG.LEARNER.LABEL); // green; Practice is blue, as in the game
+    const chill = label === CONFIG.CHILL.LABEL;
+    tag.classList.toggle('chill', chill);
     tag.textContent = label === CONFIG.LEARNER.LABEL && level > 0 && learnerMove !== 'graduated'
       ? `${label} · ${CONFIG.LEARNER.LEVEL_TEXT.replace('{n}', level)}`
       : label ? `${label} · not on the leaderboard` : '';
@@ -600,7 +712,7 @@ export class Ui {
     beatBtn.textContent = CONFIG.BEAT.BUTTON;
     const normalBtn = $('.normal-btn', card);
     normalBtn.textContent = CONFIG.DAILY.NORMAL;
-    normalBtn.hidden = !dailyRound && !challengeResult;
+    normalBtn.hidden = !dailyRound && !challengeResult && !chill;
     tag.classList.remove('daily', 'beat');
     if (dailyRound) {
       const D = CONFIG.DAILY;
@@ -651,6 +763,14 @@ export class Ui {
     } else {
       this.showPostState('none');
     }
+
+    if (this.moodEl) {
+      clearTimeout(this.moodTimer);
+      this.moodEl.hidden = true;
+      if (!offer && !grad && !this.game.debugRound && mood.due(this.game.rounds)) {
+        this.moodTimer = setTimeout(() => this.askMood(), CONFIG.MOOD.WAIT_S * 1000);
+      }
+    }
   }
 
   // Amos's new cap on the graduation block, as big as fits.
@@ -669,6 +789,7 @@ export class Ui {
 
   hideGameOver() {
     clearTimeout(this.cardTimer);
+    clearTimeout(this.moodTimer);
     this.over.hidden = true;
     const input = $('#post-name');
     if (document.activeElement === input) input.blur();
@@ -688,6 +809,7 @@ export class Ui {
     const btn = e.target.closest('[data-act]');
     if (!btn || btn.disabled) return;
     const act = btn.dataset.act;
+    clearTimeout(this.moodTimer); // busy with something else: don't ask
     if (act === 'again') this.game.restart();
     else if (act === 'practise') this.game.practiseDaily();
     else if (act === 'dshare') this.shareDaily();
@@ -735,13 +857,17 @@ export class Ui {
       return;
     }
     this.over.style.setProperty('--drop', '0px');
-    const body = $('.cal-body', card);
+    const PAD = 24; // paper above and below the content
+    const drop = Math.max(0, Math.floor(this.cardSpace() - PAD * 2));
+    this.over.style.setProperty('--drop', `${drop}px`);
+  }
+
+  // Empty height left on the full card (--drop at 0); negative if it's overfull.
+  cardSpace() {
+    const body = $('.cal-body', this.card);
     const parts = [...body.children].filter((el) => el.offsetHeight > 0);
     const gap = parseFloat(getComputedStyle(body).rowGap) || 0;
-    const content = parts.reduce((h, el) => h + el.offsetHeight, 0) + gap * Math.max(0, parts.length - 1);
-    const PAD = 24; // paper above and below the content
-    const drop = Math.max(0, Math.floor(body.clientHeight - content - PAD * 2));
-    this.over.style.setProperty('--drop', `${drop}px`);
+    return body.clientHeight - parts.reduce((h, el) => h + el.offsetHeight, 0) - gap * Math.max(0, parts.length - 1);
   }
 
   // "Posted. You're #3 this week."
@@ -820,6 +946,7 @@ export class Ui {
 
   async loadBoard(period) {
     this.period = period;
+    if (CONFIG.DAILY_ROOM) this.renderReminder();
     for (const tab of this.board.querySelectorAll('[data-period]')) {
       tab.setAttribute('aria-selected', String(tab.dataset.period === period));
     }
@@ -931,7 +1058,7 @@ export class Ui {
       name: (online.player && online.player.name) || CONFIG.CARD_NO_NAME,
       score: this.score || 0,
       newBest: !!this.game.newBest,
-      label: this.label === CONFIG.LEARNER.LABEL ? this.label : '',
+      label: [CONFIG.LEARNER.LABEL, CONFIG.CHILL.LABEL].includes(this.label) ? this.label : '',
       cap: !!this.game.mosquito.cap,
       wear: this.game.mosquito.wear.slice(),
       gold: progress.weekDone().gold,

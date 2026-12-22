@@ -98,6 +98,8 @@ export const EVENTS = [
   'cosmetic_unlocked', 'cosmetic_worn', 'mood',
   // Phase 2.5: the corridor's "Coming soon" tile.
   'room_teaser_shown', 'room_teaser_tap',
+  // Phase 2.6: the daily reminder.
+  'reminder_on', 'reminder_off', 'reminder_opened',
 ];
 
 // Extra fields a counter may carry (round_start and round_end only, for now):

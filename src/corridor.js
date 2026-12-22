@@ -7,8 +7,9 @@
 //
 // Its signature event, "Landlord don come!", runs on its own timer. When it's
 // due (and NEPA and the swat are quiet), no more pairs are made; once the last
-// one is cleared and the scroll has eased to 180 px/s or less, three knocks
-// and the banner. Then five doors scroll in, 200 px apart. Each enters open.
+// one is cleared and the scroll has eased to 180 px/s or less, three knocks,
+// then the voice line and the banner. Once the line is over, five doors
+// scroll in, 200 px apart. Each enters open.
 // Most slam shut (open, half-shut for 0.08 s, shut) at least 0.8 s before
 // Amos reaches them; one or two (never the first, never two in a row) stay
 // open, rattling and creaking from the moment they show, and slam just after
@@ -128,7 +129,7 @@ Object.assign(ASSETS, {
 });
 
 // Its sounds, synthesised (src/audio.js plays them by name). The landlord's
-// voice line, AUDIO_FILES.landlordDonCome, plays only from a recording.
+// voice line, AUDIO_FILES.landlordDonCome, is a recording, loaded with the room.
 Object.assign(audio.synths, {
   // Three loud knocks on the gate: low wooden thumps, each a short boomy
   // body plus a sharp knuckle click.
@@ -214,8 +215,9 @@ export const ASSET_KEYS = [
   'door_open', 'door_mid', 'door_shut',
 ];
 
-// Load (once) every file the room needs.
+// Load (once) every file the room needs. The sounds needn't arrive first.
 export function loadCorridor() {
+  audio.loadRoom('corridor');
   return Promise.all(ASSET_KEYS.map(loadAsset));
 }
 
@@ -312,6 +314,7 @@ export class Landlord {
     this.doors = [];
     this.bannerT = 0;         // "Landlord don come!"
     this.doneT = 0;           // "Landlord don go! +3"
+    this.called = false;      // this event's voice line and banner have started
     this.events = [];
     this.survived = 0;        // events cleared this round
     this.started = 0;         // door runs started this round
@@ -346,11 +349,18 @@ export class Landlord {
       if (!left && obstacles.speed <= L.MAX_SPEED + 1e-6) {
         this.state = 'knock';
         this.t = 0;
-        this.bannerT = L.BANNER_S;
-        this.events.push({ sound: 'knock' }, { sound: 'landlordDonCome' });
+        this.called = false;
+        this.events.push({ sound: 'knock' });
       }
     } else if (this.state === 'knock') {
+      // The line and the banner come right after the third knock; the first
+      // door only once the line is over.
       this.t += dt;
+      if (!this.called && this.t >= L.VOICE_AT_S) {
+        this.called = true;
+        this.bannerT = L.BANNER_S;
+        this.events.push({ sound: 'landlordDonCome' });
+      }
       if (this.t >= L.KNOCK_S) this.openDoors();
     }
   }

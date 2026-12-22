@@ -5,6 +5,7 @@
 //             normal over gaps 4-6; noise, NEPA, coil smoke and gusts from gap 7
 //   practice  the same opening, replayed after crashes (CRASH_TIPS)
 //   learner   Small small mode, at level 1-3 (SMALL_SMALL)
+//   chill     Small small's level 3, for anyone who picks it (CHILL_MODE)
 //
 // DAILY_ROOM (Phase 2.2) adds seeded rooms: the Daily Room, its practice, a
 // Beat my round link, and with the switch on every normal round, so any round
@@ -222,6 +223,7 @@ export function makeCourse(mode, level = 0, opts = {}) {
   if (mode === 'corridor') return new CorridorCourse(opts);
   if (mode === 'guided' || mode === 'practice') return new GuidedCourse(mode, opts);
   if (mode === 'learner') return new LearnerCourse(level, opts);
+  if (mode === 'chill') return new LearnerCourse(CONFIG.LEARNER.LEVELS, opts, 'chill');
   if (mode === 'daily' || mode === 'dailyPractice') {
     const o = { ...opts, opening: true };
     return level > 0 ? new LearnerCourse(level, o, mode) : new Course(mode, o);

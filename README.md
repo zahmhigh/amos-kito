@@ -536,13 +536,13 @@ A second room: the corridor of a face-me-I-face-you house, with a neighbour asle
 **"Landlord don come!"** The room's own event, on its own timer: first due 24–34 s into a round, then 40–55 s after each one ends.
 
 1. It waits until NEPA is idle and no swat is on, and then holds both off until it's over.
-2. No more pairs are made. The scroll eases down to 180 px/s (or stays slower) and holds there. Once the last pair is passed, three loud knocks and the banner "Landlord don come!".
-3. Five doors scroll in, 200 px apart. Each is drawn 170x416 with its top at y = 224, so it stands on the floor. At 180 px/s every door is on screen at least 1.38 s before Amos reaches it.
+2. No more pairs are made. The scroll eases down to 180 px/s (or stays slower) and holds there. Once the last pair is passed, three loud knocks. Right after the third (0.72 s, `VOICE_AT_S`), the voice line and the banner "Landlord don come!" start together.
+3. Once the 1.4 s line is over (2.3 s after the first knock, `KNOCK_S`), five doors scroll in, 200 px apart. Each is drawn 170x416 with its top at y = 224, so it stands on the floor. At 180 px/s every door is on screen at least 1.38 s before Amos reaches it.
 4. Every door enters **open**. Most **slam**: half shut for 0.08 s, then shut, with a bang and a tiny shake, at least 0.8 s (plus 0.1–0.35 s at random) before Amos reaches them. A shut door is safe at any height.
 5. One or two doors (never the first, never two in a row) **stay open**. From the moment they show they rattle and creak, so the player can tell. Amos has to climb over them: only the open door's panel kills (its corners in image px (17,40), (155,61), (155,485), (17,828), 3 px in), never the frame, the dark doorway, the half-shut door or a shut one. A late door slams just after Amos is past it.
 6. Clearing the last door pays **+3 Bites** ("Landlord don go! +3"), and pairs start again after it. The first time a late door shows, "Door open? Fly pass on top!" appears for 2.6 s, once ever (`amoskito.doorHint`).
 
-The knock, creak and slam are synthesised (`knock`, `creak`, `slam`); a recording set in `AUDIO_FILES` replaces each. `AUDIO_FILES.landlordDonCome` is for the landlord's voice line, to play with the knocks; it's `null` until the recording is supplied.
+The knock, creak and slam are synthesised (`knock`, `creak`, `slam`); a recording set in `AUDIO_FILES` replaces each. `AUDIO_FILES.landlordDonCome` is the landlord's voice line (`assets/audio/landlord_don_come.mp3`). It loads with the room, not with the other sounds, and a crash or a new round cuts it off (`stopVoices()`).
 
 **Deaths.** `round_end` reports mode `corridor` and cause `wrappers`, `buckets`, `stove` or `door` (the Worker accepts them). The game over lines: "Na person wrapper you jam so.", "You wan fetch water?", "Kerosene cost, and you dey play." and "Landlord no send you.".
 
@@ -563,6 +563,50 @@ Against the local stack, Edge at 360x640, in the test tools (`teaser25.mjs`, `ap
 - **Earlier suites** still pass: the Phase 2.3 checks 48/48, the Daily Room screens 55/55 and its API 40/40, the Phase 2.1 checks 47/47, and the "Coming soon" tile checks.
 - **Screenshots** in `screens/corridor/`: the tile (coming soon, locked, open, in the room); the room dark and lit; both bottom obstacles, with and without hitboxes; the knock banner; a door open, half shut and shut; Amos above a late door; the late door slamming behind him; "Landlord don go! +3"; the swat in the corridor; and the door game over.
 
+## Phase 2.6: the mood question, Chill mode and the daily reminder
+
+Three switches in `config.js`, all on: `MOOD_QUESTION`, `CHILL_MODE` and `DAILY_REMINDERS`.
+
+### "How was that round?" (`MOOD_QUESTION`)
+
+Relaxing, Funny, Exciting, Frustrating or Skip, on the game over card ([`src/mood.js`](src/mood.js), settings in `MOOD`).
+
+- It appears only once the card has sat untouched for 3 seconds, so quick retries never see it.
+- From the 3rd round on, each phone is drawn at most once a week, and 30% of those drawn are asked (`SHARE`). A phone that isn't picked waits a week too.
+- Never with the Small small offer, a graduation, the name box or debug keys, and only if the card has room.
+- Answers are the `mood` counter. A player who taps nothing isn't counted. The query is under Phase 2 metrics.
+
+### Chill mode (`CHILL_MODE`)
+
+The **Chill** button on the title screen. Anyone can fly with Small small's easiest settings (level 3: slow, wide gaps, no speed-up, no noise meter or swat, harmless coil smoke, NEPA from 10 Bites at half strength, one free knock a round), with the buzz and room sounds at half volume (`CHILL.QUIET`).
+
+- No leaderboard, no best, no run token, no level changes, no tips. Bites count towards outfits, and for missions a Chill round counts like a Small small one.
+- It stays on, reloads included (`amoskito.chill`), until the button or the card's "Back to the normal game" turns it off. It plays in the bedroom: picking the corridor ends it. The Daily Room and challenge links are flown as usual.
+- Rounds report mode `chill`.
+
+### The daily reminder (`DAILY_REMINDERS`)
+
+"Oga don sleep. Today's room dey wait.", between 8 and 9 PM Lagos time, on days the player hasn't flown the Daily Room. Opt-in, with a button on the Daily Room's start screen and on the Today board. It's only offered when the game runs from the home screen (on iPhone, iOS 16.4 or later).
+
+- **In the browser:** [`src/reminders.js`](src/reminders.js) asks permission and hands the Worker the phone's push address. [`sw.js`](sw.js) only shows the message and opens today's room; it caches nothing, and is installed only when the reminder is turned on. If the game is already open, a tap just brings it forward.
+- **In the Worker:** [`worker/reminders.js`](worker/reminders.js) runs from its own cron trigger every 5 minutes from 20:00 to 20:55, 40 phones a run (480 an evening, inside the free plan's limit; raise `PER_RUN` on a paid plan). The push has no payload. An address the push service says is gone is deleted, as is one that fails 10 evenings in a row. It only ever calls the browser makers' push services.
+- **Migration.** [`migrations/0009_reminders.sql`](migrations/0009_reminders.sql) adds two tables: `reminders` (push address, hashed gameplay key, last day sent) and `push_keys` (the signing key pair, which the Worker makes itself on first use, so there's no secret to set up). Apply it before deploying; without it, turning the reminder on fails with a message and nothing else is affected. Don't delete the `push_keys` row: every phone would have to open the game again before its next reminder.
+- **To stop sending**, remove `*/5 19 * * *` from `wrangler.jsonc`. The switch only hides the button.
+
+How many phones have it on:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "SELECT COUNT(*) AS phones, SUM(fails > 0) AS failing FROM reminders"
+```
+
+### Tests run (Phase 2.6)
+
+- **Screens** (Edge at 360x640): when the question asks and when it doesn't, Chill's settings, score handling and ways out, the reminder's on, off, blocked and changed-address paths with a stand-in push service.
+- **Worker:** address checks, who gets a reminder, never twice an evening, clean-up, the signature, and the Friday report still sent by its own trigger.
+- **A real push**, from the Worker's code through Microsoft's service to Edge on Windows: delivered and shown. Not tried on a real Android phone or iPhone.
+- **The landlord's line:** once per event, after the third knock, over before the first door, cut by a crash, not loaded in the bedroom.
+- Earlier suites still pass, and the bedroom plays exactly as before.
+
 ## Sound
 
 The buzz, snoring, distant generator, fan, light switch, bulb flicker, power cut, crash thud and the swat's whoosh and clap are all synthesised in code with the Web Audio API, so there are no sound licences to track. Sound starts on the first tap, as browsers require.
@@ -581,7 +625,7 @@ The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `c
 
 Phase 2.4 adds three voice lines: `eShockYouAbi` ("E shock you abi?", a bat death), `agamaEyesOnYou` ("Agama eyes on you", a gecko death; `TRICKY.GECKO.VOICE` switches to the shorter take, `agamaEyesOnYouShort`) and `whoSprayThisOne` ("Who spray this one?", once per spray cloud Amos flies into). Its effects are synthesised: the bat's `crackle` warning and `zap` (a bat death plays it in place of the crash thud), the spray's `hiss`, and the gecko's `nod` and `tongue`.
 
-Phase 2.5's corridor synthesises the landlord's `knock`, a late door's `creak` and a door's `slam` (in `src/corridor.js`, loaded with the room). `landlordDonCome` ("Landlord don come!", with the knocks) is `null` until the recording is supplied.
+Phase 2.5's corridor synthesises the landlord's `knock`, a late door's `creak` and a door's `slam` (in `src/corridor.js`, loaded with the room). It adds one voice line, `landlordDonCome` ("Landlord don come!", 1.4 s, once per landlord, right after his third knock). While it plays, the snoring, generator and fan drop to `ROOM_DUCK` as well as the buzz (`DUCK_ROOM` lists the lines that do this). The files named in `ROOM_AUDIO` load only when their room does.
 
 The game shows every voice line as text too, so it stays clear with the sound off.
 
@@ -760,7 +804,7 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 
 | Field | Column | Values | On |
 | --- | --- | --- | --- |
-| mode | `mode` | `classic` (the normal game), `guided` (guided first flight), `learner` (Small small), `practice` (the guided opening replayed after crashes, or a Daily Room practice), `daily` (the Daily Room's official flight), `challenge` (Beat my round), `corridor` (a round in the corridor, Phase 2.5), and later `chill` | both |
+| mode | `mode` | `classic` (the normal game), `guided` (guided first flight), `learner` (Small small), `practice` (the guided opening replayed after crashes, or a Daily Room practice), `daily` (the Daily Room's official flight), `challenge` (Beat my round), `corridor` (a round in the corridor, Phase 2.5), `chill` (Chill mode, Phase 2.6) | both |
 | first session | `first_session` | `1` in the device's first session, else `0` | both |
 | gaps cleared | `gaps` | obstacle pairs passed: the score without NEPA or dodge bonuses | `round_end` |
 | what killed Amos | `cause` | `floor`, `clothes`, `bedpost`, `coil`, `smoke` (the coil's smoke), `swat`, from Phase 2.4 `line` (the swaying clothes line), `net`, `bat`, `gecko` and `spray` (Oga's hand and can; the cloud itself never kills), and from Phase 2.5 the corridor's `wrappers`, `buckets`, `stove` and `door` | `round_end` |
@@ -780,6 +824,8 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | `mood` | | `relaxing`, `funny`, `exciting`, `frustrating` or `skip` |
 | `room_teaser_shown` | | the room (`corridor`): its "Coming soon" tile showed, once a session |
 | `room_teaser_tap` | | the room (`corridor`): each tap on that tile |
+| `reminder_on` / `reminder_off` | | the daily reminder was turned on or off |
+| `reminder_opened` | | the game was opened from the reminder |
 
 Ids (missions, cosmetics) may be any short label of lower-case letters, digits and `_`. The game drops any event not in its list (`EVENTS` in `src/track.js`) with a console warning; keep that list and `EVENTS` in the worker in step.
 
@@ -881,7 +927,7 @@ npx wrangler d1 execute amos-kito --remote --command "WITH t AS (SELECT CAST((st
 npx wrangler d1 execute amos-kito --remote --command "SELECT date(day * 86400, 'unixepoch') AS date, SUM(n >= 20) AS reached_20, SUM(n >= 25) AS reached_25, ROUND(100.0 * SUM(n >= 25) / NULLIF(SUM(n >= 20), 0), 1) AS past_20_pct, COUNT(DISTINCT CASE WHEN n >= 20 THEN device_id END) AS players_at_20 FROM events WHERE name = 'round_end' AND mode = 'classic' GROUP BY day ORDER BY day DESC LIMIT 30"
 ```
 
-**Mood** (empty until the mood question exists): answers to "How was that round?", by week:
+**Mood**: answers to "How was that round?", by week:
 
 ```powershell
 npx wrangler d1 execute amos-kito --remote --command "SELECT date((day - ((day + 3) % 7)) * 86400, 'unixepoch') AS week_of, COUNT(*) AS asked, SUM(detail = 'relaxing') AS relaxing, SUM(detail = 'funny') AS funny, SUM(detail = 'exciting') AS exciting, SUM(detail = 'frustrating') AS frustrating, SUM(detail = 'skip') AS skipped FROM events WHERE name = 'mood' GROUP BY 1 ORDER BY 1 DESC LIMIT 12"

@@ -132,6 +132,7 @@ export async function buildReport(env, now = Date.now()) {
 const PHASE2_EVENTS = [
   'tutorial_step', 'learner_on', 'learner_graduated', 'dodge_reward', 'daily_start', 'daily_end',
   'daily_share', 'mission_done', 'cosmetic_unlocked', 'cosmetic_worn', 'mood',
+  'reminder_on', 'reminder_off', 'reminder_opened',
 ];
 
 async function phase2Rates(db, a, b) {
@@ -280,6 +281,9 @@ const FEATURE_LABELS = {
   cosmetic_unlocked: 'Cosmetics unlocked',
   cosmetic_worn: 'Cosmetics worn',
   mood: 'Mood answers',
+  reminder_on: 'Daily reminder turned on',
+  reminder_off: 'Daily reminder turned off',
+  reminder_opened: 'Opened from the reminder',
 };
 
 function pct({ n, of }) {

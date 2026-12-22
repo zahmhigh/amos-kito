@@ -22,9 +22,12 @@
     }
   ],
   // Weekly stats email (worker/report.js): Fridays 19:00 UTC = 20:00 Lagos.
+  // (By name: Cloudflare counts Sunday as day 1, so "5" would be Thursday.)
   // Needs Email Routing switched on for amoskito.app, with REPORT_TO verified
   // as a destination address.
-  "triggers": { "crons": ["0 19 * * 5"] },
+  // The daily reminder (worker/reminders.js, REMINDER_CRON there must match):
+  // every 5 minutes from 20:00 to 20:55 Lagos.
+  "triggers": { "crons": ["0 19 * * FRI", "*/5 19 * * *"] },
   "send_email": [
     { "name": "REPORT_MAIL", "destination_address": "banjezamai@gmail.com" }
   ],
