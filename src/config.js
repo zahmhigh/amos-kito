@@ -89,7 +89,6 @@ export const CONFIG = {
   NOISE_HINT_TEXT: 'Easy! Your buzz dey wake am.',
   NOISE_HINT_S: 2,
   NOISE_HINT_Y: 92,
-  NOTICE_NOISE_LINE: 'Flap gently. Every buzz dey wake Oga.',
   BUBBLE: { x: 304, y: 470 }, // sleep bubble centre, above the sleeper's head
 
   // --- Screen ---
@@ -271,12 +270,22 @@ export const CONFIG = {
   TOAST_MS: 1600,
 
   // --- Title screen ---
-  // The "Notice to all mosquitoes" sheet shows until the player first scores
-  // this many Bites in one round (remembered in VETERAN_KEY).
-  NOTICE_UNTIL_BITES: 5,
-  NOTICE: { x: 130, y: 236, w: 164, h: 166, tilt: -0.035 }, // on the wall, right of the window
-  TITLE_BEST_Y: 184,        // "Best: N Bites" under the logo
-  TITLE_TAP_Y: 466,         // "Tap to fly", just above the bed
+  // Features show up as the player gets going (Game.showsDaily, showsRow). A
+  // first visit has only the logo, "Tap to fly", the trophy, sound and Skip intro.
+  SHOW_DAILY_BITES: 5,      // the Daily Room card: after this many Bites in one round (VETERAN_KEY)
+  SHOW_ROW_ROUNDS: 3,       // Rooms, Missions, Wardrobe: after this many finished rounds
+  SHOW_ALL_BEST: 5,         // a saved best this high shows everything
+  TITLE_TAP_Y: 383,         // "Tap to fly": nothing within 24 px above or below
+  TITLE_TAP_GUARD: 12,      // px round every button on the title screen where a tap doesn't start a round
+  TITLE_BED_LIFT: 17,       // px the bed sits higher on the title screen, clear of the bottom buttons...
+  TITLE_BED_LIFT_CORRIDOR: 38, // ...and the corridor's mat, which lies lower
+  TITLE_BED_DROP_S: 0.35,   // it settles back over this long when a round starts
+  STATUS: {                 // the one line under the logo
+    LEADING: 'You dey #1 this week · {score} Bites',
+    BEST: 'Best {best}',
+    TOP: '#1 {name}, {score}',            // after "Best 42 · "
+    TOP_ONLY: '#1 this week: {name}, {score}', // no best yet
+  },
 
   // One-time hint the first time NEPA's fan blows.
   FAN_HINT_TEXT: 'Fan dey blow! Hold am steady.',
@@ -453,23 +462,28 @@ export const CONFIG = {
     HEARTBEAT_S: 1,          // a tab flying the official round says so this often...
     ALIVE_S: 90,             // ...so another tab opened meanwhile doesn't call it abandoned
                              //   (hidden tabs may only beat once a minute)
-    TILE: 'Today’s room #{n} · 1 official try',
-    TILE_READY: 'Room #{n} · your try is ready',
+    // The slim card on the title screen, and the same row in the Rooms sheet:
+    // a name, and a short status on the right.
+    CARD: 'Today’s room #{n}',
+    CARD_NO_ROOM: 'Today’s room',
+    CARD_TRY: '1 try',
+    CARD_BUSY: 'Flying…',
+    CARD_LEFT: 'No score',   // left mid-flight
+    CARD_OFF: 'Offline',
+    CARD_UPDATE: 'New rules today',
+    CARD_RELOAD: 'Reload',
     TILE_FLYING: 'Room #{n} · flying in another tab',
-    TILE_DONE: 'Room #{n} · {score}',
     TILE_OFF: 'Today’s room is offline. Try again soon.',
-    TILE_UPDATE: 'New rules today. Reload the game to fly.',
     NEXT: 'Next room in {t}',
     COMMIT_TITLE: 'Daily Room #{n}',
-    COMMIT_TEXT: 'Same room for everybody today. One official flight.',
-    COMMIT_RULE: 'Your first flight counts. You fit practise after.',
-    COMMIT_WARN: 'Once you launch, leaving or reloading spends your try.',
-    COMMIT_LEARNER: 'You go fly am Small small. You fit share am, but e no go enter the Today board.',
+    COMMIT_TEXT: 'Everybody dey fly this same room today.',
+    COMMIT_WARN: 'One try only. If you leave or reload, e don go.',
     START: 'Start official flight',
     NOT_NOW: 'Not now',
     LABEL: 'Official · Room #{n}',
     PRACTICE_LABEL: 'Practice · Room #{n}',
     PRACTISE: 'Practise this room',
+    PRACTISE_NOTE: 'You fit practise now. E no dey count.', // over that button, on the result card
     NORMAL: 'Back to the normal game',
     SHARE: 'Share today’s result',
     BOARD: 'Today’s board',
@@ -545,6 +559,7 @@ export const CONFIG = {
   },
   WARDROBE: {
     TITLE: 'Amos wardrobe',
+    BUTTON: 'Wardrobe',
     NONE: 'None',
     SLOTS: { head: 'Head', face: 'Face', neck: 'Neck', body: 'Body', wings: 'Wings' },
     TO_NEXT: '{n} Bites to the {item}',
@@ -584,8 +599,10 @@ export const CONFIG = {
   },
   // Small small players see one mission of their own instead.
   MISSION_LEARNER: { id: 'learner_level', text: 'Reach the next Small small level', goal: 1, tier: 'medium' },
+  MISSIONS_SEEN_KEY: 'amoskito.missionsSeen', // what the Missions button's red dot last cleared
   MISSIONS_TEXT: {
     TITLE: 'This week’s missions',
+    BUTTON: 'Missions',
     DONE: 'Mission done: {text} · +{n} Bites',
     STAMP: 'Finish any two for this week’s stamp. All three put a gold frame on your share poster.',
     RESETS: 'New missions Monday, 12am Lagos time',
@@ -685,24 +702,24 @@ export const CONFIG = {
 
   // ===================================================================
   // --- Phase 2.5: the first new room, the Face-me-I-face-you corridor (README "Phase 2.5") ---
-  // A "Coming soon" tile under the Daily Room tile, to count how many players want it.
+  // A "Soon" row in the Rooms sheet, to count how many players want it.
   CORRIDOR_TEASER: true,
   CORRIDOR_TILE: {
     TITLE: 'Face-me-I-face-you',
-    SOON: 'Coming soon',
+    SOON: 'Soon',
     TAP: 'Landlord never open gate. Soon!',
     IMAGE: 'assets/rooms/corridor/tile_corridor.webp',
     SHOWN_KEY: 'amoskito.teaserShown', // the session number room_teaser_shown was last sent in
   },
-  // The room itself (src/corridor.js). Off until it launches: the tile stays "Coming soon".
-  // With it on, the same tile opens the room once a player has 1,000 total Bites.
+  // The room itself (src/corridor.js). Off until it launches: its row says "Soon".
+  // With it on, the same row opens the room once a player has 1,000 total Bites.
   ROOM_CORRIDOR: false,
   CORRIDOR: {
     UNLOCK_BITES: 1000,      // total Bites (COSMETICS' total) that open the gate
     RANKED: false,           // unranked at launch: no board, no best; its Bites still count for outfits
     ROOM_KEY: 'amoskito.room', // the room the player picked: 'corridor', or none for the bedroom
     LABEL: 'Corridor · unranked',
-    // The tile, once the room is on.
+    // Its row in the Rooms sheet, once the room is on.
     TILE_LOCKED: '{have} of {need} Bites to open',
     TILE_LOCKED_TAP: 'Fly {left} more Bites and the gate go open.',
     TILE_OPEN: 'Tap to enter · unranked',
@@ -772,7 +789,7 @@ export const CONFIG = {
   CHILL: {
     QUIET: 0.5,              // the buzz and the room's sounds at this share of their volume
     LABEL: 'Chill',
-    ON: 'Chill ✓',
+    SUB: 'No score, no wahala',
     TOAST_ON: 'Chill mode: slow, quiet, no leaderboard.',
     TOAST_OFF: 'Back to the normal game.',
     KEY: 'amoskito.chill',   // '1' while it's on
@@ -792,9 +809,17 @@ export const CONFIG = {
     KEY: 'amoskito.reminder', // this phone's push address, while it's on
   },
 
+  // The Rooms sheet (title screen).
+  ROOMS: {
+    TITLE: 'Rooms',
+    BEDROOM: 'Bedroom',
+    BEDROOM_SUB: 'The normal game',
+    HERE: 'You dey here',
+  },
+
   // --- Storage ---
   BEST_KEY: 'amoskito.best',
-  VETERAN_KEY: 'amoskito.scored5',  // set once a round reaches NOTICE_UNTIL_BITES
+  VETERAN_KEY: 'amoskito.scored5',  // set once a round reaches SHOW_DAILY_BITES
   FAN_HINT_KEY: 'amoskito.fanHint', // set once the fan hint has shown
   NOISE_HINT_KEY: 'amoskito.noiseHint', // set once the "Easy!" hint has shown
   MUTE_KEY: 'amoskito.muted',

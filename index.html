@@ -44,49 +44,58 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3V3zm0 4H6v1a2 2 0 0 0 1 1.7V7zm10 0v2.7A2 2 0 0 0 18 8V7h-1z" fill="currentColor"/></svg>
     </button>
 
-    <!-- Title screen: this week's top player, under the best score. Opens the leaderboard. -->
-    <button id="title-top" class="title-top" data-ui hidden></button>
+    <!-- Title screen: one status line under the logo (your best, this week's #1). Opens the leaderboard. -->
+    <button id="title-status" class="title-status" data-ui hidden><span class="ts-a"></span><span class="ts-name"></span><span class="ts-b"></span></button>
     <button id="skip-intro" class="title-link" data-ui hidden></button>
-    <button id="how-to-fly" class="title-link" data-ui hidden></button>
 
-    <!-- The Daily Room (DAILY_ROOM, src/daily.js): the calendar tile on the
-         title screen, a friend's challenge banner, and the commit screen. -->
+    <!-- The Daily Room (DAILY_ROOM, src/daily.js): the slim card on the title
+         screen, a friend's challenge banner, and the commit sheet. -->
     <button id="daily-tile" class="daily-tile" data-ui hidden>
-      <span class="dt-cal" aria-hidden="true"><span class="dt-mon"></span><span class="dt-day"></span></span>
-      <span class="dt-text"><span class="dt-line"></span><span class="dt-sub"></span></span>
+      <span class="dt-date"></span><span class="dt-line"></span><span class="dt-status"></span>
     </button>
-    <!-- Phase 2.5: the next room's "Coming soon" tile (CORRIDOR_TEASER), under the Daily Room tile. -->
-    <button id="room-tile" class="room-tile" data-ui hidden>
-      <span class="rt-pic" aria-hidden="true"></span>
-      <span class="rt-text"><span class="rt-line"></span><span class="rt-sub"></span></span>
-      <span class="rt-stamp" aria-hidden="true">SOON</span>
-    </button>
+    <!-- Title screen: the bottom row. Red dot: something new inside. -->
+    <nav id="title-row" class="title-row" hidden>
+      <button id="open-rooms" class="icon-btn" type="button" data-ui>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M14.5 11.5v2"/></svg>
+        <span></span>
+      </button>
+      <button id="open-missions" class="icon-btn" type="button" data-ui hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5l1.5 1.5L8 5M4 12.5L5.5 14 8 11M4 18.5L5.5 20 8 17M12 6.5h8M12 12.5h8M12 18.5h8"/></svg>
+        <span></span>
+      </button>
+      <button id="open-wardrobe" class="icon-btn" type="button" data-ui hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 7l2 5 2.5-1V20h9v-9l2.5 1 2-5-6-3a3 3 0 0 1-6 0z"/></svg>
+        <span></span>
+      </button>
+    </nav>
+    <!-- Behind any sheet over the title screen: darkens the room. A tap closes the sheet. -->
+    <div id="sheet-backdrop" data-ui hidden></div>
+    <!-- Rooms, from the bottom row. Its words are in CONFIG.ROOMS, CHILL and CORRIDOR_TILE. -->
+    <section id="rooms" class="paper-panel" data-ui hidden role="dialog" aria-labelledby="rooms-title">
+      <button class="close" type="button" aria-label="Close">&times;</button>
+      <h2 id="rooms-title" class="pp-title"></h2>
+      <ul class="room-list">
+        <li><button id="room-bedroom" class="room-row" type="button"><span class="rr-text"><b></b><span></span></span><span class="rr-status"></span></button></li>
+        <li><button id="room-daily" class="room-row" type="button" hidden><span class="rr-text"><b></b></span><span class="rr-status"></span></button></li>
+        <li><button id="room-chill" class="room-row" type="button" hidden><span class="rr-text"><b></b><span></span></span><span class="rr-status"></span></button></li>
+        <li><button id="room-corridor" class="room-row" type="button" hidden><span class="rr-pic" aria-hidden="true"></span><span class="rr-text"><b></b><span></span></span><span class="rr-status"></span></button></li>
+      </ul>
+      <button id="how-to-fly" class="link-btn" type="button" hidden></button>
+    </section>
     <p id="beat-banner" class="beat-banner" data-ui hidden></p>
     <section id="daily-commit" class="daily-commit" data-ui hidden role="dialog" aria-labelledby="dc-title">
-      <span class="tape l" aria-hidden="true"></span><span class="tape r" aria-hidden="true"></span>
       <h2 id="dc-title" class="dc-title"></h2>
       <p class="dc-text"></p>
-      <p class="dc-rule"></p>
-      <p class="dc-warn"></p>
-      <p class="dc-learner" hidden></p>
       <ol class="stamps" aria-label="Days you flew the Daily Room this week"></ol>
+      <p class="dc-warn"></p>
       <p class="dc-error" role="alert"></p>
-      <div class="dc-actions">
-        <button class="btn gold dc-start" type="button"></button>
-        <button class="btn secondary dc-later" type="button"></button>
-      </div>
-      <button class="link-btn remind-btn" type="button" hidden></button>
+      <button class="btn gold dc-start" type="button"></button>
+      <button class="dc-later" type="button"></button>
     </section>
 
     <!-- Phase 2.3 (COSMETICS, MISSIONS; src/progress.js): the wardrobe and
-         this week's missions, opened from two small buttons on the title screen. -->
-    <div id="title-extras" class="title-extras" data-ui hidden>
-      <button id="open-wardrobe" class="pill" type="button" hidden></button>
-      <button id="open-missions" class="pill" type="button" hidden></button>
-      <button id="toggle-chill" class="pill" type="button" hidden></button>
-    </div>
+         this week's missions, opened from the title screen's bottom row. -->
     <section id="wardrobe" class="paper-panel" data-ui hidden role="dialog" aria-labelledby="wr-title">
-      <span class="tape l" aria-hidden="true"></span><span class="tape r" aria-hidden="true"></span>
       <button class="close" type="button" aria-label="Close">&times;</button>
       <h2 id="wr-title" class="pp-title"></h2>
       <canvas class="wr-amos" width="300" height="150" aria-hidden="true"></canvas>
@@ -107,7 +116,6 @@
       </div>
     </section>
     <section id="missions" class="paper-panel" data-ui hidden role="dialog" aria-labelledby="ms-title">
-      <span class="tape l" aria-hidden="true"></span><span class="tape r" aria-hidden="true"></span>
       <button class="close" type="button" aria-label="Close">&times;</button>
       <h2 id="ms-title" class="pp-title"></h2>
       <ol class="ms-list"></ol>
@@ -115,7 +123,7 @@
       <p class="ms-reset"></p>
     </section>
 
-    <!-- Title screen: "add to home screen" note, a paper like the wall notice (src/home.js).
+    <!-- Title screen: "add to home screen" note, on cream paper (src/home.js).
          Its words are in CONFIG.HOME_PROMPT. -->
     <section id="home-note" class="home-note" data-ui hidden role="dialog" aria-labelledby="home-note-text">
       <span class="tape l" aria-hidden="true"></span><span class="tape r" aria-hidden="true"></span>
@@ -188,6 +196,7 @@
           </div>
         </div>
         <div class="actions">
+          <p class="practise-note" hidden></p>
           <button id="btn-again" class="btn primary" data-act="again">Fly again</button>
           <div class="row">
             <button class="btn secondary" data-act="share">Share score</button>

@@ -58,21 +58,26 @@ export class Ui {
     this.card = $('#over .cal');
     this.board = $('#board');
     this.trophy = $('#trophy');
-    this.titleTop = $('#title-top');
+    this.status = $('#title-status');
+    this.titleRow = $('#title-row');
+    this.backdrop = $('#sheet-backdrop');
+    this.rooms = $('#rooms');
     this.privacy = $('#privacy');
-    this.topLine = '';     // "#1 this week: …", empty when the board is empty or offline
+    this.top = null;       // this week's #1 { name, score, me }, null when the board is empty or offline
     this.toastEl = $('#toast');
     this.period = 'week';
     this.boardReq = 0;
 
     this.trophy.addEventListener('click', () => this.openBoard());
-    this.titleTop.addEventListener('click', () => {
+    this.status.addEventListener('click', () => {
       this.period = 'week';
       this.openBoard();
     });
     $('#board-privacy').addEventListener('click', () => { this.privacy.hidden = false; });
     $('#privacy-close').addEventListener('click', () => { this.privacy.hidden = true; });
+    this.renderStatus();
     this.loadTitleTop();
+    this.backdrop.addEventListener('click', () => this.closeSheets());
     this.card.addEventListener('click', (e) => this.onCardClick(e));
     $('#post-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -95,23 +100,14 @@ export class Ui {
     this.beatBanner = $('#beat-banner');
     this.dailyCard = null; // the result card's Daily Room round, while it shows
     if (CONFIG.DAILY_ROOM) this.initDaily();
-    // Phase 2.5: the corridor's tile: "Coming soon" (CORRIDOR_TEASER), or with
-    // ROOM_CORRIDOR on, the way into the room.
-    this.roomTile = $('#room-tile');
-    this.roomTileOn = !!(CONFIG.CORRIDOR_TEASER || CONFIG.ROOM_CORRIDOR);
-    if (this.roomTileOn) this.initRoomTile();
     // Phase 2.3: the wardrobe and weekly missions (COSMETICS, MISSIONS).
     this.prog = progress.on ? new ProgressUi(this, game) : null;
-    if (CONFIG.CHILL_MODE) this.initChill();
+    this.initRooms();
     if (CONFIG.MOOD_QUESTION) this.initMood();
-    // Guided first flight (GUIDED_FLIGHT): Skip intro on its title screen,
-    // How to fly on the title screen afterwards.
+    // Guided first flight (GUIDED_FLIGHT): Skip intro on its title screen.
     this.skipIntro = $('#skip-intro');
-    this.howToFly = $('#how-to-fly');
     this.skipIntro.textContent = CONFIG.GUIDED.SKIP;
-    this.howToFly.textContent = CONFIG.GUIDED.REPLAY;
     this.skipIntro.addEventListener('click', () => this.game.skipIntro());
-    this.howToFly.addEventListener('click', () => this.game.replayIntro());
     $('.offer-yes', this.card).textContent = CONFIG.LEARNER.YES;
     $('.offer-no', this.card).textContent = CONFIG.LEARNER.NO;
     $('.offer-text', this.card).textContent = CONFIG.LEARNER.OFFER;
@@ -119,8 +115,8 @@ export class Ui {
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!this.privacy.hidden) this.privacy.hidden = true;
-      else if (this.prog && this.prog.open()) this.prog.close();
       else if (!this.board.hidden) this.closeBoard();
+      else if (this.sheetOpen()) this.closeSheets();
     });
   }
 
@@ -132,73 +128,189 @@ export class Ui {
     this.root.style.transform = `scale(${scale})`;
   }
 
-  // Called every frame: the trophy shows on the title and "tap to fly" screens.
+  // Called every frame: what shows on the title screen. The trophy also shows
+  // on "tap to fly".
   sync() {
-    const s = this.game.state;
-    const show = (s === 'title' || s === 'ready') && this.board.hidden;
-    if (this.trophy.hidden === show) this.trophy.hidden = !show;
-    const intro = this.game.introOnTitle();
-    // While the guided first flight waits, the title screen keeps to Tap to
-    // fly, the trophy, mute and Skip intro.
-    const top = s === 'title' && this.board.hidden && !!this.topLine && !intro;
-    if (this.titleTop.hidden === top) this.titleTop.hidden = !top;
-    const skip = s === 'title' && this.board.hidden && intro;
-    if (this.skipIntro.hidden === skip) this.skipIntro.hidden = !skip;
-    const how = s === 'title' && this.board.hidden && !intro && !!CONFIG.GUIDED_FLIGHT && !!this.game.lesson;
-    if (this.howToFly.hidden === how) this.howToFly.hidden = !how;
+    const g = this.game;
+    const s = g.state;
+    const show = (el, on) => { if (el.hidden === on) el.hidden = !on; };
+    if (s !== 'title') {
+      if (!this.commit.hidden) this.commit.hidden = true;
+      if (!this.rooms.hidden) this.rooms.hidden = true;
+    }
+    if (this.prog) this.prog.sync(s === 'title');
+    const sheet = this.sheetOpen();
+    show(this.backdrop, sheet);
+    show(this.trophy, (s === 'title' || s === 'ready') && this.board.hidden && !sheet);
+    const title = s === 'title' && this.board.hidden && !sheet;
+    show(this.status, title && this.hasStatus && g.showsStatus());
+    show(this.skipIntro, title && g.introOnTitle());
+    show(this.titleRow, title && g.showsRow());
     if (CONFIG.DAILY_ROOM) {
-      const tile = s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.game.challenge && !(this.prog && this.prog.open());
-      if (this.dailyTile.hidden === tile) this.dailyTile.hidden = !tile;
-      if (s !== 'title' && !this.commit.hidden) this.commit.hidden = true;
-      const banner = (s === 'title' || s === 'ready') && this.board.hidden && !!this.game.challenge && this.game.roundMode === 'challenge';
+      show(this.dailyTile, title && g.showsDaily() && !g.challenge);
+      const banner = (title || s === 'ready') && this.board.hidden && !!g.challenge && g.roundMode === 'challenge';
       if (this.beatBanner.hidden === banner) {
         this.beatBanner.hidden = !banner;
-        const c = this.game.challenge;
+        const c = g.challenge;
         if (banner) {
           this.beatBanner.textContent = CONFIG.BEAT.BANNER
             .replace('{name}', c.name || CONFIG.BEAT.FRIEND).replace('{score}', fmt(c.score));
         }
       }
+      if (banner) this.beatBanner.classList.toggle('on-title', s === 'title');
     }
-    if (this.roomTileOn) {
-      const room = s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.game.challenge && !(this.prog && this.prog.open());
-      if (this.roomTile.hidden === room) {
-        this.roomTile.hidden = !room;
-        this.root.classList.toggle('room-tile-on', room);
-        if (room) this.roomTileShown();
-      }
-      if (room && CONFIG.ROOM_CORRIDOR) this.renderRoomTile();
-    }
-    if (this.prog) {
-      this.prog.sync(s === 'title' && this.board.hidden && !intro && this.commit.hidden && !this.home.open());
-    }
-    if (this.chillBtn) {
-      const on = this.game.chill;
-      if (this.chillBtn.classList.contains('on') !== on) this.renderChill();
-    }
+    this.root.classList.toggle('sheet-open', sheet);
+    this.root.classList.toggle('on-title', s === 'title');
+    if (!this.rooms.hidden && CONFIG.ROOM_CORRIDOR) this.renderRooms(); // "Opening the gate…"
     this.home.sync();
   }
 
-  // ---- Chill mode (CHILL_MODE): a third button beside the wardrobe and missions ----
+  // A sheet is over the title screen: the Daily Room, Rooms, Missions or the wardrobe.
+  sheetOpen() {
+    return !this.commit.hidden || !this.rooms.hidden || (!!this.prog && this.prog.open());
+  }
 
-  initChill() {
-    const C = CONFIG.CHILL;
-    this.chillBtn = $('#toggle-chill');
-    this.chillBtn.hidden = false;
-    this.renderChill();
-    this.chillBtn.addEventListener('click', () => {
-      this.game.setChill(!this.game.chill);
-      this.renderChill();
-      this.toast(this.game.chill ? C.TOAST_ON : C.TOAST_OFF, 2400);
+  closeSheets() {
+    this.commit.hidden = true;
+    this.rooms.hidden = true;
+    if (this.prog && this.prog.open()) this.prog.close();
+  }
+
+  // Title screen: a tap this close to a button was meant for the button, so
+  // it doesn't start a round.
+  nearButton(clientX, clientY) {
+    if (this.game.state !== 'title') return false;
+    const root = this.root.getBoundingClientRect();
+    const scale = root.width / CONFIG.WIDTH;
+    const pad = CONFIG.TITLE_TAP_GUARD * Math.max(1, scale); // at least 12 CSS px
+    const near = (r) => clientX > r.left - pad && clientX < r.right + pad && clientY > r.top - pad && clientY < r.bottom + pad;
+    // The sound button is drawn on the canvas, and takes its own taps.
+    const m = CONFIG.MUTE_BTN;
+    const left = root.left + m.x * scale;
+    const top = root.top + m.y * scale;
+    const mute = { left, top, right: left + m.w * scale, bottom: top + m.h * scale };
+    if (clientX >= mute.left && clientX <= mute.right && clientY >= mute.top && clientY <= mute.bottom) return false;
+    if (near(mute)) return true;
+    return [...this.root.querySelectorAll('button')].some((b) => b.offsetParent && near(b.getBoundingClientRect()));
+  }
+
+  // ---- The Rooms sheet (title screen) ----
+
+  initRooms() {
+    const R = CONFIG.ROOMS;
+    const T = CONFIG.CORRIDOR_TILE;
+    $('span', $('#open-rooms')).textContent = R.TITLE;
+    $('.pp-title', this.rooms).textContent = R.TITLE;
+    $('.close', this.rooms).addEventListener('click', () => this.closeSheets());
+    $('#open-rooms').addEventListener('click', () => this.openRooms());
+    this.roomRows = { bedroom: $('#room-bedroom'), daily: $('#room-daily'), chill: $('#room-chill'), corridor: $('#room-corridor') };
+    const rows = this.roomRows;
+    rows.daily.hidden = !CONFIG.DAILY_ROOM;
+    rows.chill.hidden = !CONFIG.CHILL_MODE;
+    rows.corridor.hidden = !(CONFIG.CORRIDOR_TEASER || CONFIG.ROOM_CORRIDOR);
+    if (!rows.corridor.hidden) $('.rr-pic', rows.corridor).style.backgroundImage = `url("${T.IMAGE}")`;
+    rows.bedroom.addEventListener('click', () => {
+      this.game.pickBedroom();
+      this.closeSheets();
+    });
+    rows.daily.addEventListener('click', () => {
+      this.rooms.hidden = true;
+      this.openDaily();
+    });
+    rows.chill.addEventListener('click', () => {
+      this.game.pickChill();
+      this.closeSheets();
+      this.toast(CONFIG.CHILL.TOAST_ON, 2400);
+    });
+    rows.corridor.addEventListener('click', () => {
+      if (CONFIG.ROOM_CORRIDOR) {
+        this.tapCorridor();
+        return;
+      }
+      track('room_teaser_tap', undefined, 'corridor');
+      this.toast(T.TAP, 2600);
+      this.knockCorridor();
+    });
+    const how = $('#how-to-fly');
+    how.textContent = CONFIG.GUIDED.REPLAY;
+    how.addEventListener('click', () => {
+      this.closeSheets();
+      this.game.replayIntro();
     });
   }
 
-  renderChill() {
-    const on = this.game.chill;
-    this.chillBtn.textContent = on ? CONFIG.CHILL.ON : CONFIG.CHILL.LABEL;
-    this.chillBtn.classList.toggle('on', on);
-    this.chillBtn.setAttribute('aria-pressed', String(on));
-    this.chillBtn.setAttribute('aria-label', 'Chill mode');
+  openRooms() {
+    $('#how-to-fly').hidden = !CONFIG.GUIDED_FLIGHT || !this.game.lesson;
+    this.renderRooms();
+    this.rooms.hidden = false;
+    this.teaserShown();
+  }
+
+  // Each room's name, line and status; the one the next round is flown in is marked.
+  renderRooms() {
+    const g = this.game;
+    const R = CONFIG.ROOMS;
+    const set = (row, name, sub, status, here = false) => {
+      $('b', row).textContent = name;
+      const subEl = $('.rr-text > span', row);
+      if (subEl) { subEl.textContent = sub; subEl.hidden = !sub; }
+      $('.rr-status', row).textContent = here ? R.HERE : status;
+      row.classList.toggle('here', here);
+    };
+    const inCorridor = g.roomChoice === 'corridor';
+    const rows = this.roomRows;
+    set(rows.bedroom, R.BEDROOM, R.BEDROOM_SUB, '', !g.chill && !inCorridor && !g.challenge);
+    if (CONFIG.CHILL_MODE) set(rows.chill, CONFIG.CHILL.LABEL, CONFIG.CHILL.SUB, '', g.chill && !g.challenge);
+    if (CONFIG.DAILY_ROOM) {
+      const c = this.dailyText();
+      set(rows.daily, c.name, '', c.status);
+    }
+    const T = CONFIG.CORRIDOR_TILE;
+    if (!CONFIG.ROOM_CORRIDOR) set(rows.corridor, T.TITLE, '', T.SOON);
+    else {
+      const C = CONFIG.CORRIDOR;
+      const have = progress.on ? progress.total() : 0;
+      const sub = !g.roomUnlocked() ? C.TILE_LOCKED.replace('{need}', fmt(C.UNLOCK_BITES)).replace('{have}', fmt(have))
+        : g.roomLoading ? C.TILE_LOADING : inCorridor ? C.TILE_IN_SUB : C.TILE_OPEN;
+      set(rows.corridor, T.TITLE, sub, '', g.roomUnlocked() && inCorridor && !g.roomLoading);
+    }
+  }
+
+  // room_teaser_shown: once a session (track.js's sessions), the first time
+  // the Rooms sheet opens with the corridor's "Soon" row in it. (Until
+  // 22 December 2026 it was sent when the old title screen tile showed.)
+  teaserShown() {
+    if (!CONFIG.CORRIDOR_TEASER || CONFIG.ROOM_CORRIDOR) return;
+    const key = CONFIG.CORRIDOR_TILE.SHOWN_KEY;
+    const n = sessions.count;
+    let last = null;
+    try { last = localStorage.getItem(key); } catch (e) { /* no storage */ }
+    if (this.teaserSent || last === String(n)) return;
+    this.teaserSent = true;
+    try { localStorage.setItem(key, String(n)); } catch (e) { /* once this visit */ }
+    track('room_teaser_shown', undefined, 'corridor');
+  }
+
+  knockCorridor() {
+    const row = this.roomRows.corridor;
+    row.classList.remove('knock');
+    void row.offsetWidth; // restart the shake
+    row.classList.add('knock');
+  }
+
+  // ROOM_CORRIDOR: locked under 1,000 total Bites; then a tap goes in (or back out).
+  tapCorridor() {
+    const C = CONFIG.CORRIDOR;
+    const g = this.game;
+    if (g.roomLoading) return;
+    if (!g.roomUnlocked()) {
+      const left = Math.max(1, C.UNLOCK_BITES - (progress.on ? progress.total() : 0));
+      this.toast(C.TILE_LOCKED_TAP.replace('{left}', fmt(left)), 2600);
+      this.knockCorridor();
+      return;
+    }
+    g.chooseRoom(g.roomChoice === 'corridor' ? '' : 'corridor');
+    this.renderRooms();
   }
 
   // ---- "How was that round?" (MOOD_QUESTION, src/mood.js) ----
@@ -247,7 +359,7 @@ export class Ui {
   }
 
   // ---- The daily reminder (DAILY_REMINDERS, src/reminders.js) ----
-  // One button in two places: the commit screen, and the Today board.
+  // Its button is at the foot of the Today board.
 
   initReminders() {
     this.remindBtns = [...this.root.querySelectorAll('.remind-btn')];
@@ -258,7 +370,7 @@ export class Ui {
   renderReminder() {
     const show = reminders.available();
     for (const b of this.remindBtns) {
-      b.hidden = !show || (b.closest('#board') && this.period !== 'today');
+      b.hidden = !show || this.period !== 'today';
       if (show) b.textContent = reminders.on ? CONFIG.REMINDERS.TURN_OFF : CONFIG.REMINDERS.OFFER;
     }
   }
@@ -279,114 +391,49 @@ export class Ui {
     this.toast(text, 3200);
   }
 
-  // The "add to home screen" note is up (the wall notice steps aside for it).
-  homeOpen() {
-    return this.home.open();
-  }
-
-  // ---- Phase 2.5: the corridor's "Coming soon" tile (CORRIDOR_TEASER) ----
-
-  initRoomTile() {
-    const T = CONFIG.CORRIDOR_TILE;
-    this.roomTile.querySelector('.rt-pic').style.backgroundImage = `url("${T.IMAGE}")`;
-    this.roomTile.querySelector('.rt-line').textContent = T.TITLE;
-    this.roomTile.querySelector('.rt-sub').textContent = T.SOON;
-    this.roomTile.setAttribute('aria-label', `${T.TITLE}. ${T.SOON}`);
-    this.roomTile.addEventListener('click', () => {
-      if (CONFIG.ROOM_CORRIDOR) {
-        this.tapRoomTile();
-        return;
-      }
-      track('room_teaser_tap', undefined, 'corridor');
-      this.toast(T.TAP, 2600);
-      this.knockTile();
-    });
-  }
-
-  knockTile() {
-    this.roomTile.classList.remove('knock');
-    void this.roomTile.offsetWidth; // restart the shake
-    this.roomTile.classList.add('knock');
-  }
-
-  // ROOM_CORRIDOR: locked under 1,000 total Bites; then a tap goes in (or back out).
-  tapRoomTile() {
-    const C = CONFIG.CORRIDOR;
-    const g = this.game;
-    if (g.roomLoading) return;
-    if (!g.roomUnlocked()) {
-      const left = Math.max(1, C.UNLOCK_BITES - (progress.on ? progress.total() : 0));
-      this.toast(C.TILE_LOCKED_TAP.replace('{left}', fmt(left)), 2600);
-      this.knockTile();
-      return;
-    }
-    g.chooseRoom(g.roomChoice === 'corridor' ? '' : 'corridor');
-    this.renderRoomTile();
-  }
-
-  renderRoomTile() {
-    const C = CONFIG.CORRIDOR;
-    const g = this.game;
-    let line = CONFIG.CORRIDOR_TILE.TITLE;
-    let sub;
-    let stamp;
-    if (!g.roomUnlocked()) {
-      const have = progress.on ? progress.total() : 0;
-      sub = C.TILE_LOCKED.replace('{need}', fmt(C.UNLOCK_BITES)).replace('{have}', fmt(have));
-      stamp = 'LOCKED';
-    } else if (g.roomLoading) {
-      sub = C.TILE_LOADING;
-      stamp = 'OPEN';
-    } else if (g.roomChoice === 'corridor') {
-      line = C.TILE_IN;
-      sub = C.TILE_IN_SUB;
-      stamp = 'IN';
-    } else {
-      sub = C.TILE_OPEN;
-      stamp = 'OPEN';
-    }
-    const key = `${line}|${sub}|${stamp}`;
-    if (key === this.roomTileKey) return;
-    this.roomTileKey = key;
-    this.roomTile.querySelector('.rt-line').textContent = line;
-    this.roomTile.querySelector('.rt-sub').textContent = sub;
-    this.roomTile.querySelector('.rt-stamp').textContent = stamp;
-    this.roomTile.classList.toggle('in', stamp === 'IN');
-    this.roomTile.classList.toggle('locked', stamp === 'LOCKED');
-    this.roomTile.setAttribute('aria-label', `${line}. ${sub}`);
-  }
-
-  // room_teaser_shown: once a session (track.js's sessions), the first time the
-  // "Coming soon" tile shows (not once the room itself is on).
-  roomTileShown() {
-    if (CONFIG.ROOM_CORRIDOR) return;
-    const key = CONFIG.CORRIDOR_TILE.SHOWN_KEY;
-    const n = sessions.count;
-    let last = null;
-    try { last = localStorage.getItem(key); } catch (e) { /* no storage */ }
-    if (this.teaserSent || last === String(n)) return;
-    this.teaserSent = true;
-    try { localStorage.setItem(key, String(n)); } catch (e) { /* once this visit */ }
-    track('room_teaser_shown', undefined, 'corridor');
-  }
-
-  // "#1 this week: Tunde, 70 bites" under the best score on the title screen.
+  // This week's #1, for the status line.
   async loadTitleTop(retry = true) {
     try {
       const d = await online.leaderboard('week');
-      const first = d.entries[0];
-      if (!first) return;
-      this.topLine = `#1 this week: ${first.name}, ${fmt(first.score)} ${first.score === 1 ? 'bite' : 'bites'}`;
-      this.titleTop.textContent = this.topLine;
+      this.noteTop(d);
     } catch (e) {
-      // Offline or no leaderboard: leave the line hidden, but try once more.
+      // Offline or no leaderboard: only the player's best shows; but try once more.
       if (retry) setTimeout(() => this.loadTitleTop(false), 5000);
     }
   }
 
+  noteTop(d) {
+    this.top = d.entries[0] || null;
+    this.renderStatus();
+  }
+
+  // The one line under the logo: "You dey #1 this week · 109 Bites", or
+  // "Best 42 · #1 Amos, 109", or whichever half there is. A long name is cut
+  // short (.ts-name), never the numbers.
+  renderStatus() {
+    const S = CONFIG.STATUS;
+    const best = this.game.best;
+    const t = this.top;
+    let a = best > 0 ? S.BEST.replace('{best}', fmt(best)) : '';
+    let name = '';
+    let b = '';
+    if (t && t.me) a = S.LEADING.replace('{score}', fmt(t.score));
+    else if (t) {
+      const [before, after] = (best > 0 ? S.TOP : S.TOP_ONLY).split('{name}');
+      a = `${a ? `${a} · ` : ''}${before}`;
+      name = t.name;
+      b = after.replace('{score}', fmt(t.score));
+    }
+    $('.ts-a', this.status).textContent = a;
+    $('.ts-name', this.status).textContent = name;
+    $('.ts-b', this.status).textContent = b;
+    this.status.setAttribute('aria-label', `${a}${name}${b}. Leaderboard`);
+    this.hasStatus = !!(a || name);
+  }
+
   // True while the leaderboard covers the game, so stray keys don't restart it.
   blocking() {
-    return !this.board.hidden || !this.privacy.hidden || !this.commit.hidden || (!!this.prog && this.prog.open());
+    return !this.board.hidden || !this.privacy.hidden || this.sheetOpen();
   }
 
   // ---- The Daily Room (DAILY_ROOM) ----
@@ -395,10 +442,8 @@ export class Ui {
     const D = CONFIG.DAILY;
     $('.dc-start', this.commit).textContent = D.START;
     $('.dc-later', this.commit).textContent = D.NOT_NOW;
-    $('.dc-rule', this.commit).textContent = D.COMMIT_RULE;
     $('.dc-warn', this.commit).textContent = D.COMMIT_WARN;
     $('.dc-text', this.commit).textContent = D.COMMIT_TEXT;
-    $('.dc-learner', this.commit).textContent = D.COMMIT_LEARNER;
     $('.dc-start', this.commit).addEventListener('click', () => this.startOfficial());
     $('.dc-later', this.commit).addEventListener('click', () => { this.commit.hidden = true; });
     this.dailyTile.addEventListener('click', () => this.openDaily());
@@ -407,7 +452,7 @@ export class Ui {
       this.renderTile();
       if (this.dailyCard && !this.over.hidden) this.renderDailyRank();
     });
-    // The countdown on the tile, and today's room at midnight.
+    // Today's room at midnight, and another tab's flight ending.
     setInterval(() => {
       if (daily.info && daily.msToNext() <= 0 && !daily.loading && !daily.flying()) daily.refresh();
       if (!this.dailyTile.hidden) this.renderTile();
@@ -427,45 +472,36 @@ export class Ui {
     }));
   }
 
-  // The calendar tile on the title screen.
-  renderTile() {
+  // Today's room in a few words: { name, status }.
+  dailyText() {
     const D = CONFIG.DAILY;
     const status = daily.status();
-    const info = daily.info;
-    const tile = this.dailyTile;
-    const n = info ? info.room : '';
-    let line = '';
-    let sub = '';
+    const name = daily.info ? D.CARD.replace('{n}', daily.info.room) : D.CARD_NO_ROOM;
     const r = daily.today();
-    if (status === 'loading') line = 'Daily Room';
-    else if (status === 'offline') line = D.TILE_OFF;
-    else if (status === 'rules') line = D.TILE_UPDATE;
-    else if (status === 'open') line = D.TILE.replace('{n}', n);
-    else if (status === 'issued') line = D.TILE_READY.replace('{n}', n);
-    else if (status === 'busy') line = D.TILE_FLYING.replace('{n}', n);
-    else if (status === 'done' && r) {
-      line = D.TILE_DONE.replace('{n}', n).replace('{score}', this.lockedText(r));
-      sub = D.NEXT.replace('{t}', untilText(daily.msToNext()));
+    if (status === 'rules') return { name: D.CARD_UPDATE, status: D.CARD_RELOAD };
+    if (status === 'offline') return { name, status: D.CARD_OFF };
+    if (status === 'open' || status === 'issued') return { name, status: D.CARD_TRY };
+    if (status === 'busy') return { name, status: D.CARD_BUSY };
+    if (status === 'done' && r) {
+      const left = r.state === 'abandoned' || r.state === 'started';
+      return { name, status: left ? D.CARD_LEFT : `${fmt(r.score || 0)} ${r.score === 1 ? 'Bite' : 'Bites'}` };
     }
-    tile.classList.toggle('open', status === 'open' || status === 'issued');
-    if (info) {
-      const d = new Date(`${info.day}T00:00:00Z`);
-      $('.dt-mon', tile).textContent = d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' }).toUpperCase();
-      $('.dt-day', tile).textContent = String(d.getUTCDate());
-    } else {
-      $('.dt-mon', tile).textContent = 'DAILY';
-      $('.dt-day', tile).textContent = '·';
-    }
-    $('.dt-line', tile).textContent = line;
-    const subEl = $('.dt-sub', tile);
-    if (info) {
-      const ol = el('ol', 'stamps');
-      this.stamps(ol);
-      subEl.replaceChildren(ol, ...(sub ? [el('span', '', sub)] : []));
-    } else {
-      subEl.replaceChildren();
-    }
-    tile.setAttribute('aria-label', `${line}. ${sub}`);
+    return { name, status: '' };
+  }
+
+  // The slim card on the title screen: the date, the room, and a short status.
+  renderTile() {
+    const tile = this.dailyTile;
+    const { name, status } = this.dailyText();
+    const date = daily.info
+      ? new Date(`${daily.info.day}T00:00:00Z`).toLocaleString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
+    const dateEl = $('.dt-date', tile);
+    dateEl.textContent = date;
+    dateEl.hidden = !date;
+    $('.dt-line', tile).textContent = name;
+    $('.dt-status', tile).textContent = status;
+    tile.setAttribute('aria-label', [name, date, status].filter(Boolean).join(', '));
+    if (!this.rooms.hidden) this.renderRooms();
   }
 
   // "23 Bites · #4 today", "23 Bites · posting…", "left mid-flight".
@@ -497,11 +533,9 @@ export class Ui {
   showCommit() {
     const D = CONFIG.DAILY;
     $('.dc-title', this.commit).textContent = D.COMMIT_TITLE.replace('{n}', daily.info.room);
-    $('.dc-learner', this.commit).hidden = !this.game.learner.on;
     $('.dc-error', this.commit).textContent = '';
     $('.dc-start', this.commit).disabled = false;
     this.stamps($('.stamps', this.commit));
-    this.renderReminder();
     this.commit.hidden = false;
   }
 
@@ -561,17 +595,12 @@ export class Ui {
     this.fitCard();
   }
 
-  // Share today's result: the spoiler-free text and the poster with ROOM #12.
-  async shareDaily() {
-    const r = daily.today();
-    if (!r) return;
-    const res = { room: r.room, score: r.score || 0, dodges: r.dodges || 0, nepa: r.nepa || 0, story: r.story || [], cause: r.cause };
-    const text = dailyShareText(res);
-    track('daily_share', res.score);
-    track('share_tap', res.score, 'daily');
-    const info = {
+  // The poster for today's official flight, stamped ROOM #12. Made once and kept,
+  // so it's ready when Share is tapped.
+  dailyBlob(r) {
+    return this.keepCard({
       name: (online.player && online.player.name) || CONFIG.CARD_NO_NAME,
-      score: res.score,
+      score: r.score || 0,
       newBest: false,
       label: r.assist ? CONFIG.LEARNER.LABEL : '',
       cap: !!this.game.mosquito.cap,
@@ -579,15 +608,24 @@ export class Ui {
       wear: this.game.mosquito.wear.slice(),
       gold: progress.weekDone().gold,
       crispy: r.cause === 'bat', // Phase 2.4: burnt by the mosquito bat
-    };
+    });
+  }
+
+  // Share today's result: the spoiler-free text and the poster with ROOM #12.
+  async shareDaily() {
+    const r = daily.today();
+    if (!r) return;
+    const score = r.score || 0;
+    const text = dailyShareText({ room: r.room, score, dodges: r.dodges || 0, nepa: r.nepa || 0, story: r.story || [], cause: r.cause });
+    track('daily_share', score);
+    track('share_tap', score, 'daily');
     let file = null;
     try {
-      const blob = await makeCard(info);
-      file = new File([blob], `amos-kito-room-${r.room}.jpg`, { type: 'image/jpeg' });
+      file = new File([await this.dailyBlob(r)], `amos-kito-room-${r.room}.jpg`, { type: 'image/jpeg' });
     } catch (e) {
       file = null;
     }
-    this.shareFile(file, text, res.score, 'daily');
+    await this.shareFile(file, text, score, { sheet: 'daily', download: 'daily' });
   }
 
   // Beat my round: a link that replays this round's room.
@@ -606,7 +644,7 @@ export class Ui {
   }
 
   // A shared Daily link (amoskito.app/daily/12) was opened: show today's tile,
-  // and the commit screen if today's try is still open.
+  // and the start sheet if today's try is still open.
   async fromDailyLink() {
     await daily.refresh();
     if (this.game.state !== 'title' || this.game.introOnTitle()) return;
@@ -619,11 +657,15 @@ export class Ui {
   // Set the card's buttons for a Daily Room round, or back to normal.
   setActions(dailyRound) {
     const again = $('#btn-again');
+    const note = $('.practise-note', this.card);
+    note.textContent = CONFIG.DAILY.PRACTISE_NOTE;
+    note.hidden = !dailyRound;
+    this.card.classList.toggle('daily', dailyRound);
     const [share, board] = this.card.querySelectorAll('.actions .row .btn');
     if (dailyRound) {
       again.dataset.act = 'practise';
       again.classList.add('practise');
-      again.replaceChildren(document.createTextNode(CONFIG.DAILY.PRACTISE), el('small', '', 'Unranked · same room'));
+      again.textContent = CONFIG.DAILY.PRACTISE;
       share.dataset.act = 'dshare';
       share.textContent = CONFIG.DAILY.SHARE;
       board.dataset.act = 'today';
@@ -713,12 +755,10 @@ export class Ui {
     const normalBtn = $('.normal-btn', card);
     normalBtn.textContent = CONFIG.DAILY.NORMAL;
     normalBtn.hidden = !dailyRound && !challengeResult && !chill;
-    tag.classList.remove('daily', 'beat');
+    tag.classList.remove('beat');
     if (dailyRound) {
       const D = CONFIG.DAILY;
-      tag.hidden = false;
-      tag.classList.toggle('daily', dailyRound.official);
-      tag.textContent = dailyRound.official ? 'Official flight' : 'Practice · not on the board';
+      tag.hidden = true; // the headline and the note over the button say it
       $('.headline', card).textContent = (dailyRound.official ? D.COMMIT_TITLE : D.PRACTICE_LABEL).replace('{n}', dailyRound.room);
       lineEl.textContent = recapLine(dailyRound.cause);
       lineEl.classList.remove('tip');
@@ -743,7 +783,7 @@ export class Ui {
     this.over.hidden = false;
     this.lockButtons();
     this.shareImg = null;
-    this.cardTimer = setTimeout(() => this.cardBlob().catch(() => {}), 500); // ready before Share is tapped
+    this.cardTimer = setTimeout(() => this.preparePoster(), 500); // ready before Share is tapped
     fitText($('.headline', card), 33);
     this.fitCard();
 
@@ -852,6 +892,7 @@ export class Ui {
   // best keeps the full card.
   fitCard() {
     const card = $('.cal', this.over);
+    this.fitDaily(card);
     if (this.over.hidden || card.classList.contains('nb')) {
       this.over.style.setProperty('--drop', '0px');
       return;
@@ -860,6 +901,19 @@ export class Ui {
     const PAD = 24; // paper above and below the content
     const drop = Math.max(0, Math.floor(this.cardSpace() - PAD * 2));
     this.over.style.setProperty('--drop', `${drop}px`);
+  }
+
+  // A Daily Room result has the most on it. When it's too much for the card,
+  // tighten it, then leave out the extras one by one, rather than cut lines off.
+  fitDaily(card) {
+    const steps = ['tight', 'no-breakdown', 'no-progress', 'no-recap'];
+    card.classList.remove(...steps);
+    if (this.over.hidden || !card.classList.contains('daily')) return;
+    this.over.style.setProperty('--drop', '0px');
+    for (const s of steps) {
+      if (this.cardSpace() >= 0) return;
+      card.classList.add(s);
+    }
   }
 
   // Empty height left on the full card (--drop at 0); negative if it's overfull.
@@ -912,7 +966,7 @@ export class Ui {
       if (this.prog) this.prog.pushCopy();
       track('name_saved', null, 'game_over');
       this.shareImg = null;
-      this.cardBlob().catch(() => {}); // the card now carries the name
+      this.preparePoster(); // it now carries the name
       input.blur();
       if (this.dailyCard) {
         this.showPostState('posted', `Saved, ${online.player.name}. You're on today's board.`);
@@ -976,6 +1030,7 @@ export class Ui {
     }
     if (req !== this.boardReq) return; // a newer tab was picked meanwhile
     this.boardData = d;
+    if (period === 'week') this.noteTop(d);
 
     // Top three on the podium, the rest in the list.
     const top = d.entries.slice(0, 3);
@@ -1064,13 +1119,25 @@ export class Ui {
       gold: progress.weekDone().gold,
       crispy: !!this.game.crispy,
     };
-    const key = `${info.name}|${info.score}|${info.newBest}|${info.label}|${info.cap}|${info.wear}|${info.gold}|${info.crispy}`;
+    return this.keepCard(info);
+  }
+
+  // One poster is kept at a time: the same details give the same image.
+  keepCard(info) {
+    const key = JSON.stringify(info);
     if (!this.shareImg || this.shareImg.key !== key) {
       const promise = makeCard(info);
       this.shareImg = { key, promise };
       promise.catch(() => { if (this.shareImg && this.shareImg.promise === promise) this.shareImg = null; });
     }
     return this.shareImg.promise;
+  }
+
+  // Make the poster the card's Share button will send: today's official
+  // flight on a Daily Room card, else this round's.
+  preparePoster() {
+    const r = this.dailyCard ? daily.today() : null;
+    (r ? this.dailyBlob(r) : this.cardBlob()).catch(() => {});
   }
 
   // Share the card image with the share sheet; or save it and copy the text.
@@ -1084,21 +1151,26 @@ export class Ui {
     } catch (e) {
       file = null;
     }
+    await this.shareFile(file, text, this.score, { sheet: 'sheet', download: 'download' });
+  }
+
+  // Send an image and its text to the share sheet; without one (or if it
+  // fails), save the image and copy the text. `done`: share_done's label for each.
+  async shareFile(file, text, score, done) {
     if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], text });
-        track('share_done', this.score, 'sheet');
+        track('share_done', score, done.sheet);
+        return;
       } catch (e) {
         if (e && e.name === 'AbortError') return; // closed the share sheet
-        this.saveAndCopy(file, text);
       }
-      return;
     }
-    this.saveAndCopy(file, text);
+    await this.saveAndCopy(file, text, score, done.download);
   }
 
   // Fallback: download the image and copy the text, then say so.
-  async saveAndCopy(file, text) {
+  async saveAndCopy(file, text, score, label) {
     let saved = false;
     if (file) {
       try {
@@ -1126,7 +1198,7 @@ export class Ui {
     } else {
       copied = legacyCopy(text);
     }
-    if (saved || copied) track('share_done', this.score, 'download');
+    if (saved || copied) track('share_done', score, label);
     const msg = saved && copied ? 'Image saved. Share text copied.'
       : saved ? 'Image saved. Could not copy the text.'
         : copied ? 'Share text copied.' : 'Could not share. Try again.';

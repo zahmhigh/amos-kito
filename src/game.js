@@ -11,7 +11,7 @@ import { Noise } from './noise.js';
 import { audio } from './audio.js';
 import { online } from './online.js';
 import { track, sessions } from './track.js';
-import { ASSETS, drawAsset, drawCapOn, drawThumb, boxesOverlap, hasImage } from './sprites.js';
+import { ASSETS, drawAsset, drawCapOn, boxesOverlap, hasImage } from './sprites.js';
 import { roomStreams, newSeed, seedToText } from './rng.js';
 import { daily } from './daily.js';
 import { progress, newRoundId, setClock } from './progress.js';
@@ -120,8 +120,6 @@ function overlapsInset(a, b, c) {
     || boxesOverlap(a, { x: b.x, y: b.y + c, w: b.w, h: b.h - 2 * c });
 }
 
-const HANDWRITING = '"Marker Felt", "Segoe Print", "Chalkboard SE", casual, "Comic Sans MS", cursive';
-
 function saveBest(v) {
   try {
     localStorage.setItem(CONFIG.BEST_KEY, String(v));
@@ -202,9 +200,9 @@ export class Game {
     this.daily = daily;
     this.openingCrashes = { gaps: -1, n: 0 }; // CRASH_TIPS: crashes in a row at one gap of the opening
     this.best = loadBest();
-    // New players see the notice sheet on the title screen; anyone who has
-    // scored NOTICE_UNTIL_BITES in a round (or has a best that high) doesn't.
-    this.veteran = loadFlag(CONFIG.VETERAN_KEY) || this.best >= CONFIG.NOTICE_UNTIL_BITES;
+    // Has scored SHOW_DAILY_BITES in one round: the title screen shows the Daily Room.
+    this.veteran = loadFlag(CONFIG.VETERAN_KEY);
+    this.bedLift = 1;          // 0..1: how far up the bed sits (title screen only)
     this.fanHintSeen = loadFlag(CONFIG.FAN_HINT_KEY);
     this.fanHintT = 0;
     this.noiseHintSeen = loadFlag(CONFIG.NOISE_HINT_KEY);
@@ -270,6 +268,18 @@ export class Game {
     this.keepChill(on);
     if (on && this.roomChoice) this.chooseRoom(''); // resets the round too
     else this.resetRound();
+  }
+
+  // The Rooms sheet: the bedroom (the normal game) or Chill mode. Either one
+  // also leaves a friend's challenge.
+  pickBedroom() {
+    if (this.roomChoice) this.chooseRoom('');
+    this.normalGame();
+  }
+
+  pickChill() {
+    this.challenge = null;
+    this.setChill(true);
   }
 
   keepChill(on) {
@@ -431,6 +441,19 @@ export class Game {
   // trophy, mute and Skip intro.
   introOnTitle() {
     return this.state === 'title' && this.roundMode === 'guided';
+  }
+
+  // What the title screen shows yet (CONFIG.SHOW_*).
+  showsStatus() {
+    return !this.introOnTitle() && (this.rounds > 0 || this.best > 0);
+  }
+
+  showsDaily() {
+    return !this.introOnTitle() && (this.veteran || this.best >= CONFIG.SHOW_ALL_BEST);
+  }
+
+  showsRow() {
+    return !this.introOnTitle() && (this.rounds >= CONFIG.SHOW_ROW_ROUNDS || this.best >= CONFIG.SHOW_ALL_BEST);
   }
 
   // Skip intro (title screen): the lesson counts as over, and this round is normal.
@@ -669,6 +692,7 @@ export class Game {
     this.fanHintT = Math.max(0, this.fanHintT - dt);
     this.noiseHintT = Math.max(0, this.noiseHintT - dt);
     this.noise.updateRings(dt);
+    this.bedLift = this.state === 'title' ? 1 : Math.max(0, this.bedLift - dt / CONFIG.TITLE_BED_DROP_S);
     const m = this.mosquito;
 
     switch (this.state) {
@@ -974,7 +998,7 @@ export class Game {
   }
 
   // One-time things a player only needs once: the fan hint the first time
-  // NEPA's light comes on, and graduating from the title notice.
+  // NEPA's light comes on, and unlocking the title screen's Daily Room card.
   noteFirsts() {
     if (!this.fanHintSeen && this.nepa.state === 'lit') {
       this.fanHintSeen = true;
@@ -986,7 +1010,7 @@ export class Game {
       this.noiseHintT = CONFIG.NOISE_HINT_S;
       saveFlag(CONFIG.NOISE_HINT_KEY);
     }
-    if (!this.veteran && this.score >= CONFIG.NOTICE_UNTIL_BITES) {
+    if (!this.veteran && this.score >= CONFIG.SHOW_DAILY_BITES) {
       this.veteran = true; // takes effect on the next visit's title screen
       saveFlag(CONFIG.VETERAN_KEY);
     }
@@ -1299,6 +1323,9 @@ export class Game {
   draw(ctx) {
     // Layers: room (darkened) -> obstacles -> Amos -> score, text and buttons.
     // The crash shakes the world layers only; text and buttons stay steady.
+    // A sheet over the title screen (Daily Room, Rooms, Missions, Wardrobe):
+    // only the darkened room stays behind it, so nothing is half-covered.
+    const covered = this.state === 'title' && !!this.ui && this.ui.sheetOpen();
     ctx.save();
     if (this.shakeT > 0) {
       const k = this.shakeT / this.shakeDur;
@@ -1309,9 +1336,6 @@ export class Game {
       ctx.translate(-W / 2, -H / 2);
     }
     this.drawRoom(ctx);
-    // The notice sheet: new players on the title screen, but not while the
-    // guided first flight waits (its own words teach the same things).
-    if (this.state === 'title' && !this.veteran && !this.introOnTitle() && !(this.ui && this.ui.homeOpen())) this.drawNotice(ctx); // on the wall, behind Amos
     if (this.noise.on && this.state !== 'title' && this.state !== 'gameover') {
       this.noise.drawBubble(ctx, this.time); // over the sleeper, behind the obstacles
     }
@@ -1322,7 +1346,7 @@ export class Game {
       this.guide.drawWorld(ctx, { obstacles: this.obstacles, mosquito: this.mosquito, course: this.course });
     }
 
-    if (this.state !== 'gameover') {
+    if (this.state !== 'gameover' && !covered) {
       const flashS = CONFIG.DEATH_FLASH_MS / 1000;
       const dying = this.state === 'dying';
       this.noise.drawRings(ctx);
@@ -1342,7 +1366,7 @@ export class Game {
     ctx.restore();
 
     switch (this.state) {
-      case 'title': this.drawTitle(ctx); break;
+      case 'title': if (!covered) this.drawTitle(ctx); break;
       case 'ready': this.drawScore(ctx); this.drawModeTag(ctx); this.drawHint(ctx, 'Tap to fly'); break;
       case 'playing':
       case 'dying': this.drawScore(ctx); this.drawModeTag(ctx); this.drawNepaHud(ctx); this.drawGuideText(ctx); this.drawPopups(ctx); this.drawWahala(ctx); break;
@@ -1351,7 +1375,7 @@ export class Game {
       default: break;
     }
 
-    this.drawMuteButton(ctx);
+    if (!covered) this.drawMuteButton(ctx);
 
     if (this.debug) {
       ctx.fillStyle = '#ff4d4d';
@@ -1425,9 +1449,12 @@ export class Game {
       sleeperKey = room ? room.asleep : 'sleeper_asleep';
       h *= 1 + CONFIG.BREATH_SWELL * (0.5 - 0.5 * Math.cos(this.breathPhase()));
     }
+    // Title screen: the bed sits a little higher, so the bottom buttons never
+    // cover him. It eases down as the round starts.
+    const lift = (room ? CONFIG.TITLE_BED_LIFT_CORRIDOR : CONFIG.TITLE_BED_LIFT) * this.bedLift ** 2;
     drawAsset(ctx, sleeperKey, {
       x: s.x,
-      y: s.bottom - h,
+      y: s.bottom - h - lift,
       w: s.w,
       h,
     });
@@ -1599,7 +1626,6 @@ export class Game {
       this.drawText(ctx, 'Amos Kito', W / 2, 80, 52, '#ffd23f');
       this.drawText(ctx, 'E No Let Me Sleep!', W / 2, 130, 24, '#fff');
     }
-    if (this.best > 0) this.drawText(ctx, `Best: ${this.best} Bites`, W / 2, CONFIG.TITLE_BEST_Y, 18, '#e6edf5');
 
     // "Tap to fly": the main action, in the logo's gold, gently pulsing.
     const pulse = 1 + 0.06 * Math.sin(this.time * 4);
@@ -1607,77 +1633,6 @@ export class Game {
     ctx.translate(W / 2, CONFIG.TITLE_TAP_Y);
     ctx.scale(pulse, pulse);
     this.drawText(ctx, 'Tap to fly', 0, 0, 40, '#ffc62e');
-    ctx.restore();
-  }
-
-  // "Notice to all mosquitoes" sheet, taped to the wall right of the window
-  // (new players only). Same cream paper as the game over calendar page.
-  drawNotice(ctx) {
-    const extra = this.noise.on ? 18 : 0; // room for the noise line
-    const n = { ...CONFIG.NOTICE, h: CONFIG.NOTICE.h + extra };
-    const ink = '#2a1d14';
-    ctx.save();
-    ctx.translate(n.x + n.w / 2, n.y + n.h / 2);
-    ctx.rotate(n.tilt);
-    ctx.translate(-n.w / 2, -n.h / 2);
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.5)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 3;
-    ctx.fillStyle = '#f7efd9';
-    ctx.fillRect(0, 0, n.w, n.h);
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(120,90,50,0.12)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let y = 44.5; y < n.h - 6; y += 18) {
-      ctx.moveTo(8, y);
-      ctx.lineTo(n.w - 8, y);
-    }
-    ctx.stroke();
-
-    // Two strips of tape at the top corners.
-    for (const [x, r] of [[16, -0.6], [n.w - 16, 0.6]]) {
-      ctx.save();
-      ctx.translate(x, 2);
-      ctx.rotate(r);
-      ctx.fillStyle = 'rgba(230,220,190,0.8)';
-      ctx.fillRect(-15, -6, 30, 12);
-      ctx.restore();
-    }
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#c62f2a';
-    ctx.font = '900 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-    ctx.fillText('NOTICE TO ALL MOSQUITOES:', n.w / 2, 16, n.w - 12);
-    ctx.fillStyle = ink;
-    ctx.font = `700 21px ${HANDWRITING}`;
-    ctx.fillText('Dodge these.', n.w / 2, 35, n.w - 12);
-
-    const items = [['clothes', 'Clothes line'], ['bedpost', 'Bedpost'], ['coil', 'Coil + smoke']];
-    const colW = n.w / items.length;
-    items.forEach(([key, label], i) => {
-      const cx = colW * i + colW / 2;
-      drawThumb(ctx, key, { x: cx - 22, y: 50, w: 44, h: 56 });
-      ctx.fillStyle = ink;
-      ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText(label, cx, 116, colW - 2);
-    });
-
-    ctx.font = `700 14px ${HANDWRITING}`;
-    ctx.fillText('Tap to flap through the gaps.', n.w / 2, 136, n.w - 10);
-    ctx.fillStyle = '#c62f2a';
-    ctx.fillText('Pray NEPA no bring light...', n.w / 2, 154, n.w - 10);
-    if (extra) {
-      ctx.fillStyle = ink;
-      ctx.fillText(CONFIG.NOTICE_NOISE_LINE, n.w / 2, 172, n.w - 10);
-    }
-
-    // The room is dark: dim the sheet a touch so it sits on the wall.
-    ctx.fillStyle = 'rgba(10,12,30,0.12)';
-    ctx.fillRect(0, 0, n.w, n.h);
     ctx.restore();
   }
 

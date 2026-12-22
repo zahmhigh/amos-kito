@@ -1,3 +1,5 @@
+:root { --safe-b: env(safe-area-inset-bottom, 0px); } /* read by src/main.js */
+
 html, body {
   margin: 0;
   padding: 0;
@@ -14,6 +16,7 @@ html, body {
 }
 
 body {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -583,44 +586,114 @@ canvas {
 }
 #board .board-foot .reset { margin-top: 16px; line-height: 1.3; font-size: 13px; font-weight: 600; color: var(--poster-soft); }
 
-/* ---- Title screen: this week's #1, under the best score ---- */
-.title-top {
+/* ---- Title screen (src/ui.js sync) ----
+   Quiet, dark and see-through with cream words: gold is only for "Tap to fly".
+   The smallest phone shows this layer at .89, so 16px here is 14 CSS px, and
+   50px is 44. Taps within TITLE_TAP_GUARD of these buttons don't start a round. */
+/* One line under the logo; a long name is cut short, never the numbers. */
+.title-status {
   position: absolute;
-  left: 50%;
-  top: 196px;
-  transform: translateX(-50%);
-  max-width: 330px;
-  min-height: 36px;
-  padding: 0 12px;
+  left: 16px;
+  right: 16px;
+  top: 160px;
+  height: 50px;
+  width: fit-content;
+  max-width: 328px;
+  margin: 0 auto;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  isolation: isolate;
   border: 0;
-  border-radius: 18px;
-  background: rgba(10, 10, 24, 0.55);
+  background: none;
   color: #ffe7c2;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: pre;
 }
-.title-top::after { content: "  \203A"; color: #ffd23f; }
+.title-status::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 8px 0;
+  border-radius: 17px;
+  background: rgba(10, 10, 24, 0.55);
+}
+.ts-a, .ts-b { flex: none; }
+.ts-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* ---- Title screen: Skip intro / How to fly (GUIDED_FLIGHT), at the bottom ---- */
+/* Skip intro (GUIDED_FLIGHT), under the bed. */
 .title-link {
   position: absolute;
   left: 50%;
-  top: 560px;
+  top: 584px;
   transform: translateX(-50%);
-  min-height: 40px;
-  padding: 0 16px;
+  min-height: 50px;
+  padding: 0 20px;
   border: 0;
-  border-radius: 20px;
+  border-radius: 25px;
   background: rgba(10, 10, 24, 0.55);
   color: #ffe7c2;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* Rooms, Missions, Wardrobe: three equal buttons under the bed. */
+.title-row {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 582px;
+  display: flex;
+  gap: 10px;
+}
+#ui .icon-btn {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 52px;
+  padding: 2px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(10, 10, 24, 0.6);
+  color: #ffe7c2;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.1;
+  pointer-events: auto;
+}
+.icon-btn svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: 0 auto 1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon-btn.dot::after {   /* something new inside */
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 14px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e5392f;
+}
+
+/* Behind a sheet: the room goes dark, so nothing is half-covered. */
+#sheet-backdrop {
+  position: fixed;
+  inset: -400px;                    /* past the game's edges, over the bars too */
+  z-index: 5;
+  background: rgba(6, 6, 16, 0.72);
+}
+#ui.sheet-open .home-note { visibility: hidden; }
 
 /* ---- Privacy note (from the bottom of the leaderboard) ---- */
 .privacy-link {
@@ -693,29 +766,27 @@ canvas {
   transition: opacity 0.2s;
 }
 #toast.show { opacity: 1; }
+#ui.on-title:not(.sheet-open) #toast { top: 214px; bottom: auto; } /* never over the sleeper or the buttons */
 
 /* ---- Title screen: "add to home screen" note (src/home.js) ----
-   Cream paper taped to the wall, like the "Notice to all mosquitoes" sheet. */
+   Cream paper taped to the wall, over "Tap to fly". */
 .home-note {
   position: absolute;
   z-index: 5;
-  left: 50px;
-  top: 246px;
-  width: 260px;
+  left: 24px;
+  top: 212px;
+  width: 312px;
   box-sizing: border-box;
-  padding: 18px 16px 14px;
-  transform: rotate(-1.6deg);
-  background:
-    linear-gradient(rgba(120, 90, 50, 0.12) 1px, transparent 1px) 0 58px / 100% 20px,
-    #f7efd9;
+  padding: 11px 10px 12px;
+  background: #f7efd9;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
   color: #2a1d14;
   text-align: center;
   animation: note-in 0.25s ease-out;
 }
 @keyframes note-in {
-  from { opacity: 0; transform: translateY(10px) rotate(-1.6deg); }
-  to { opacity: 1; transform: rotate(-1.6deg); }
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
 }
 .home-note .tape {
   position: absolute;
@@ -727,17 +798,16 @@ canvas {
 .home-note .tape.l { left: 4px; transform: rotate(-34deg); }
 .home-note .tape.r { right: 4px; transform: rotate(34deg); }
 .home-note .hn-text {
-  font-family: "Marker Felt", "Segoe Print", "Chalkboard SE", casual, "Comic Sans MS", cursive;
-  font-size: 21px;
-  font-weight: 700;
-  line-height: 1.2;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.25;
 }
 .home-note .hn-sub,
 .home-note .hn-ios {
-  margin-top: 6px;
-  font-size: 15px;
+  margin-top: 3px;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.25;
   color: #5c4433;
 }
 .home-note .ios-share {
@@ -750,11 +820,11 @@ canvas {
 .home-note .hn-actions {
   display: flex;
   gap: 10px;
-  margin-top: 14px;
+  margin-top: 8px;
 }
 .home-note .hn-actions button {
   flex: 1;
-  min-height: 44px;
+  min-height: 50px;
   border-radius: 10px;
   font-size: 17px;
   font-weight: 900;
@@ -781,106 +851,74 @@ canvas {
 .home-note.steps .hn-ok { display: block; }
 
 /* ---- The Daily Room (DAILY_ROOM, src/daily.js) ---- */
-/* Title screen: a page torn off the wall calendar, under "Tap to fly". */
+/* Title screen: one slim card, the date | the room | a short status. */
 .daily-tile {
   position: absolute;
-  left: 50%;
-  top: 492px;
-  transform: translateX(-50%) rotate(-0.8deg);
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 324px;
-  min-height: 56px;
-  padding: 6px 8px 6px 6px;
-  box-sizing: border-box;
-  border: 0;
-  border-radius: 6px;
-  background: #f7efd9;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
-  color: #2a1d14;
-  text-align: left;
-}
-.daily-tile.open { animation: tile-nudge 2.4s ease-in-out infinite; }
-@keyframes tile-nudge {
-  0%, 80%, 100% { transform: translateX(-50%) rotate(-0.8deg); }
-  88% { transform: translateX(-50%) rotate(1.2deg); }
-}
-.daily-tile.flash { box-shadow: 0 0 0 3px #ffd23f, 0 3px 14px rgba(255, 210, 63, 0.8); }
-.dt-cal {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  width: 44px;
+  left: 16px;
+  top: 432px;
+  width: 328px;
   height: 44px;
-  overflow: hidden;
-  border-radius: 5px;
-  background: #fff;
-  box-shadow: inset 0 0 0 2px #2a1d14;
-  text-align: center;
-}
-.dt-mon { padding: 1px 0; background: #b3261e; color: #fff; font-size: 10px; font-weight: 900; letter-spacing: 1px; }
-.dt-day { flex: 1; font-size: 22px; font-weight: 900; line-height: 28px; color: #2a1d14; }
-.dt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.dt-line { overflow: hidden; font-size: 14px; font-weight: 900; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
-.dt-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #5c4433; white-space: nowrap; }
-.dt-sub:empty { display: none; }
-.daily-tile::after { content: "\203A"; flex: none; font-size: 28px; font-weight: 900; line-height: 1; color: #b3261e; }
-
-/* ---- Phase 2.5: the corridor's "Coming soon" tile (CORRIDOR_TEASER) ----
-   Another page off the calendar, under the Daily Room tile. */
-.room-tile {
-  position: absolute;
-  left: 50%;
-  top: 492px;
-  transform: translateX(-50%) rotate(0.7deg);
+  padding: 0 14px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 9px;
-  width: 312px;
-  height: 52px;
-  padding: 3px 10px 3px 3px;
-  box-sizing: border-box;
+  gap: 10px;
   border: 0;
-  border-radius: 6px;
-  background: #efe3c4;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+  border-radius: 10px;
+  background: rgba(10, 10, 24, 0.6);
+  color: #ffe7c2;
+  font-size: 16px;
+  font-weight: 800;
+  text-align: left;
+  white-space: nowrap;
+}
+.daily-tile::before { content: ""; position: absolute; inset: -4px 0; } /* a full-size tap area */
+.daily-tile.flash { box-shadow: 0 0 0 2px #ffe7c2; }
+.dt-date { flex: none; font-weight: 600; opacity: 0.85; }
+.dt-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dt-status { flex: none; }
+
+/* ---- The Rooms sheet ---- */
+.room-list { margin: 14px 0 0; padding: 0; list-style: none; }
+.room-list li + li { margin-top: 10px; }
+#ui .room-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 62px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  border: 2px solid #b9a782;
+  border-radius: 10px;
+  background: #fffaf0;
   color: #2a1d14;
+  font-size: 16px;
+  font-weight: 700;
   text-align: left;
 }
-#daily-tile:not([hidden]) ~ .room-tile { top: 550px; }
-.room-tile.knock { animation: room-knock 0.36s ease-in-out; }
-@keyframes room-knock {
-  0%, 100% { transform: translateX(-50%) rotate(0.7deg); }
-  25% { transform: translateX(calc(-50% - 3px)) rotate(0.7deg); }
-  50% { transform: translateX(calc(-50% + 3px)) rotate(0.7deg); }
-  75% { transform: translateX(calc(-50% - 2px)) rotate(0.7deg); }
-}
-.rt-pic {
+#ui .room-row.here { border-color: #2a1d14; background: #f3e3b8; }
+.rr-text { flex: 1; min-width: 0; line-height: 1.25; }
+.rr-text b { display: block; text-wrap: balance; font-size: 17px; font-weight: 900; }
+.rr-text > span { display: block; color: #5c4433; }
+.rr-status { flex: none; color: #5c4433; font-weight: 800; }
+.rr-pic {
   flex: none;
-  width: 58px;
+  width: 48px;
   height: 46px;
-  border-radius: 4px;
+  margin-left: -4px;
+  border-radius: 6px;
   background: #3a3130 center / cover no-repeat;
-  box-shadow: inset 0 0 0 2px #2a1d14;
 }
-.rt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.rt-line { overflow: hidden; font-size: 14px; font-weight: 900; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
-.rt-sub { font-size: 12px; font-weight: 700; color: #5c4433; }
-.rt-stamp {
-  flex: none;
-  padding: 2px 5px;
-  border: 2px solid #b3261e;
-  border-radius: 4px;
-  color: #b3261e;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 1px;
-  transform: rotate(-8deg);
-  opacity: 0.85;
+#room-corridor .rr-text b { letter-spacing: -0.2px; }
+#ui .room-row.knock { animation: room-knock 0.36s ease-in-out; }
+@keyframes room-knock {
+  0%, 100% { transform: none; }
+  25% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+  75% { transform: translateX(-2px); }
 }
-/* With both tiles up, How to fly steps down to the bottom. */
-#ui.room-tile-on .title-link { top: 604px; min-height: 34px; }
+#rooms .link-btn { min-height: 50px; margin-top: 6px; font-size: 16px; }
 
 /* Attendance stamps: Monday to Sunday, one per day flown. No streaks. */
 .stamps { display: flex; gap: 3px; padding: 0; list-style: none; }
@@ -899,7 +937,8 @@ canvas {
 .stamps li.today { box-shadow: inset 0 0 0 2px #2a1d14; color: #2a1d14; }
 .stamps li.flown.today { box-shadow: 0 0 0 2px #ffd23f; }
 
-/* A friend's challenge, over the title and "tap to fly" screens. */
+/* A friend's challenge: in the Daily Room card's place on the title screen, and over the
+   "tap to fly" screen. */
 .beat-banner {
   position: absolute;
   left: 50%;
@@ -912,62 +951,87 @@ canvas {
   background: rgba(150, 80, 190, 0.92);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
   color: #fff;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
   line-height: 1.25;
   text-align: center;
   pointer-events: none !important;
 }
+.beat-banner.on-title { top: 431px; width: 328px; padding: 4px 12px; min-height: 46px; display: flex; align-items: center; justify-content: center; }
 
-/* Commit screen: paper taped to the wall, like the home note. */
+/* The Daily Room sheet, before the one official try. Two text sizes (17, 16)
+   and two colours (ink, red) besides its title and button; groups 16px+ apart. */
 .daily-commit {
   position: absolute;
   z-index: 6;
-  left: 30px;
-  top: 150px;
-  width: 300px;
+  left: 24px;
+  top: 50%;
+  width: 312px;
   box-sizing: border-box;
-  padding: 20px 18px 16px;
-  transform: rotate(-1deg);
-  background:
-    linear-gradient(rgba(120, 90, 50, 0.12) 1px, transparent 1px) 0 62px / 100% 22px,
-    #f7efd9;
+  padding: 26px 20px 10px;
+  transform: translateY(-50%);
+  border-radius: 10px;
+  background: #f7efd9;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
   color: #2a1d14;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
   text-align: center;
-  animation: note-in 0.25s ease-out;
+  animation: sheet-in 0.2s ease-out;
 }
-.daily-commit .tape { position: absolute; top: -5px; width: 34px; height: 13px; background: rgba(230, 220, 190, 0.85); }
-.daily-commit .tape.l { left: 4px; transform: rotate(-34deg); }
-.daily-commit .tape.r { right: 4px; transform: rotate(34deg); }
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(calc(-50% + 10px)); }
+  to { opacity: 1; transform: translateY(-50%); }
+}
 .daily-commit .dc-title {
   font-family: "Marker Felt", "Segoe Print", "Chalkboard SE", casual, "Comic Sans MS", cursive;
-  font-size: 28px;
+  font-size: 30px;
   font-weight: 700;
+  line-height: 1.1;
   color: #b3261e;
 }
-.daily-commit .dc-text { margin-top: 6px; font-size: 15px; font-weight: 700; color: #5c4433; line-height: 1.35; }
-.daily-commit .dc-rule { margin-top: 10px; font-size: 18px; font-weight: 900; line-height: 1.3; }
-.daily-commit .dc-warn { margin-top: 8px; font-size: 14px; font-weight: 700; color: #8a3a12; line-height: 1.35; }
-.daily-commit .dc-learner { margin-top: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(46, 138, 85, 0.15); color: #1f6b40; font-size: 13px; font-weight: 800; line-height: 1.3; }
-.daily-commit .stamps { justify-content: center; margin-top: 12px; }
-.daily-commit .dc-error { margin-top: 6px; font-size: 14px; font-weight: 800; color: #b3261e; }
+#ui .dc-text { margin-top: 18px; }
+.daily-commit .stamps { justify-content: center; gap: 6px; }
+#ui .daily-commit .stamps { margin-top: 22px; }
+.daily-commit .stamps li {
+  width: 32px;
+  height: 32px;
+  box-shadow: inset 0 0 0 1.5px rgba(42, 29, 20, 0.35);
+  color: #2a1d14;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 32px;
+  transform: none;
+}
+.daily-commit .stamps li.flown { background: #b3261e; box-shadow: none; color: #f7efd9; }
+.daily-commit .stamps li.today { box-shadow: 0 0 0 2px #f7efd9, 0 0 0 4.5px #2a1d14; }
+#ui .dc-warn { margin-top: 22px; color: #b3261e; }
+#ui .dc-error { margin-top: 18px; font-size: 16px; }
 .daily-commit .dc-error:empty { display: none; }
-.daily-commit .dc-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .daily-commit .dc-start {
+  display: block;
   width: 100%;
-  height: 54px;
+  height: 56px;
+  margin-top: 20px;
   border: 2px solid #2a1d14;
   font-size: 21px;
   box-shadow: 0 4px 0 #2a1d14;
 }
-.daily-commit .dc-later { flex: none; height: 42px; background: #efe4c6; font-size: 16px; }
-.daily-tile .stamps { gap: 2px; }
-.daily-tile .stamps li { width: 14px; height: 14px; font-size: 8px; line-height: 14px; }
-.daily-tile .dt-sub { gap: 5px; font-size: 11.5px; }
+.daily-commit .dc-later {
+  min-width: 140px;
+  height: 50px;
+  margin-top: 18px;                 /* 16 CSS px on the smallest phone too */
+  border: 0;
+  background: none;
+  color: #2a1d14;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* Result card extras. */
-.cal .tag.daily { background: #b3261e; }
 .cal .tag.beat { background: #9650be; }
 .cal .daily-rank { font-size: 19px; font-weight: 900; color: var(--ink); }
 .cal .daily-rank.wait { font-size: 14px; font-weight: 800; color: var(--ink-soft); }
@@ -975,8 +1039,23 @@ canvas {
 .cal .daily-story { font-size: 22px; letter-spacing: 1px; line-height: 1.2; word-break: break-all; }
 .cal .actions .btn.primary.practise { font-size: 22px; }
 .cal .actions .btn[data-act="dshare"],
-.cal .actions .btn[data-act="today"] { padding: 0 4px; font-size: 14px; white-space: nowrap; }
-.cal .actions .btn.primary.practise small { display: block; margin-top: -2px; font-size: 12px; font-weight: 800; font-style: normal; letter-spacing: 1px; text-transform: uppercase; opacity: 0.75; }
+.cal .actions .btn[data-act="today"] { flex: 1 1 auto; height: 50px; padding: 0 2px; font-size: 16px; letter-spacing: -0.3px; white-space: nowrap; }
+#ui .practise-note { margin-bottom: -2px; font-size: 16px; font-weight: 700; color: var(--ink-soft); }
+/* A Daily Room card: one more line by the buttons, and nothing under 16px. */
+.cal.daily .cal-body { bottom: 172px; }
+.cal.daily .unit, .cal.daily .breakdown, .cal.daily .pl-text, .cal.daily .link-btn,
+.cal.daily .daily-rank.wait, .cal.daily .daily-rank.bad { font-size: 16px; }
+.cal.daily .post label { margin-bottom: 4px; font-size: 16px; letter-spacing: 0; text-transform: none; }
+.cal.daily .normal-btn { flex: none; min-height: 44px; margin-bottom: -6px; }
+/* When it's still too much for the card (src/ui.js fitDaily), in this order. */
+.cal.daily.tight .cal-body { gap: 3px; }
+.cal.daily.tight .headline { font-size: 27px; }
+.cal.daily.tight .num { font-size: 42px; }
+.cal.daily.tight .unit { margin-top: 0; }
+.cal.daily.tight .daily-story { font-size: 18px; }
+.cal.daily.no-breakdown .breakdown,
+.cal.daily.no-progress .progress-line,
+.cal.daily.no-recap .daily-story { display: none; }
 .link-btn {
   align-self: center;
   min-height: 30px;
@@ -991,47 +1070,15 @@ canvas {
 }
 
 /* ---- Phase 2.3: wardrobe and weekly missions (COSMETICS, MISSIONS) ---- */
-.title-extras {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 392px;
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
-.title-extras[hidden] { display: none; }
-.title-extras .pill {
-  position: relative;
-  min-height: 34px;
-  padding: 0 14px;
-  border: 2px solid #2a1d14;
-  border-radius: 17px;
-  background: #f7efd9;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
-  color: #2a1d14;
-  font-size: 14px;
-  font-weight: 900;
-}
-.title-extras .pill[hidden] { display: none; }
-.title-extras .pill.dot::after {
-  content: "";
-  position: absolute;
-  top: -4px;
-  right: -2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #c62f2a;
-  border: 2px solid #f7efd9;
-}
 .paper-panel {
   position: absolute;
   z-index: 6;
   left: 16px;
-  top: 40px;
+  top: 50%;
   width: 328px;
-  max-height: 560px;
+  max-height: 600px;
+  transform: translateY(-50%);
+  border-radius: 10px;
   overflow-y: auto;
   box-sizing: border-box;
   padding: 18px 14px 14px;
@@ -1039,18 +1086,15 @@ canvas {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
   color: #2a1d14;
   text-align: center;
-  animation: note-in 0.25s ease-out;
+  animation: sheet-in 0.2s ease-out;
 }
 .paper-panel[hidden] { display: none; }
-.paper-panel .tape { position: absolute; top: -5px; width: 34px; height: 13px; background: rgba(230, 220, 190, 0.85); }
-.paper-panel .tape.l { left: 4px; transform: rotate(-34deg); }
-.paper-panel .tape.r { right: 4px; transform: rotate(34deg); }
 .paper-panel .close {
   position: absolute;
   top: 6px;
-  right: 8px;
-  width: 36px;
-  height: 36px;
+  right: 6px;
+  width: 50px;
+  height: 50px;
   border: 0;
   background: none;
   color: #5c4433;
@@ -1135,17 +1179,7 @@ canvas {
 .ms-list { padding: 0; margin-left: 0; }
 .paper-panel .pp-title { padding: 0 30px; font-size: 26px; }
 
-/* ROOM_CORRIDOR: the tile once the room is on (locked, open, or in it). */
-.room-tile .rt-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.room-tile.locked .rt-stamp { color: #6b5a4a; border-color: #6b5a4a; }
-.room-tile.in { background: #ffe9b0; box-shadow: 0 0 0 2px #b3261e, 0 3px 10px rgba(0, 0, 0, 0.5); }
-.room-tile.in .rt-stamp { color: #1f7a3a; border-color: #1f7a3a; }
-
 /* ---- Phase 2.6 ---- */
-/* CHILL_MODE: a third title button; the three share the width. */
-.title-extras { gap: 6px; }
-.title-extras .pill { padding: 0 11px; font-size: 13.5px; white-space: nowrap; }
-.title-extras .pill.on { background: #147882; color: #fff; }
 .cal .tag.chill { background: #147882; }
 /* MOOD_QUESTION: "How was that round?" on the card. */
 .cal .mood { position: relative; padding: 6px 8px 8px; border-radius: 12px; background: rgba(42, 29, 20, 0.07); animation: note-in 0.25s ease-out; }
@@ -1167,5 +1201,4 @@ canvas {
 .cal .mood.done .mood-head, .cal .mood.done .mood-row { visibility: hidden; }
 .cal .mood.done .mood-thanks { display: flex; }
 /* DAILY_REMINDERS */
-.daily-commit .remind-btn { min-height: 40px; margin-top: 4px; }
 .board-foot .remind-btn { display: block; min-height: 40px; margin: 0 auto; color: inherit; }

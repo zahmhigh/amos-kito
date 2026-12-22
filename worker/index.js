@@ -119,7 +119,7 @@ const EVENTS = {
   cosmetic_worn: ANY_ID,                    // n: total Bites; label: the cosmetic id
   mood: ['relaxing', 'funny', 'exciting', 'frustrating', 'skip'],
   // Phase 2.5: a new room's "Coming soon" tile on the title screen (label: the room).
-  room_teaser_shown: ['corridor'],          // once a session, when the tile first shows
+  room_teaser_shown: ['corridor'],          // once a session, when the Rooms sheet first opens (until 22 Dec 2026: when the title screen tile showed)
   room_teaser_tap: ['corridor'],            // each tap on it
   // Phase 2.6: the daily reminder.
   reminder_on: null,

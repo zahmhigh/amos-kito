@@ -8,7 +8,7 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 
 ## How to play
 
-- **Tap anywhere** on the title screen to start (except the trophy and sound buttons).
+- **Tap anywhere** on the title screen to start. The buttons take their own taps, and a tap within 12 px of one does nothing.
 - **Tap, click or press Space** to flap. Gravity pulls Amos down between flaps.
 - Fly through the gap in each pair of obstacles to earn a **Bite**.
 - Hit the clothes, a bedpost, the coil or its smoke, or the floor, and Amos crashes.
@@ -104,10 +104,31 @@ assets/
 
 ## Title screen
 
-- **New players** see a "NOTICE TO ALL MOSQUITOES: Dodge these." sheet taped to the wall, right of the window: the clothes line, bedpost and coil with their labels, "Tap to flap through the gaps.", "Pray NEPA no bring light..." and "Flap gently. Every buzz dey wake Oga." (the last line only while `NOISE_ENABLED` is on). It's on the same cream paper as the game over card, and small enough that the bed and the sleeper stay in view.
-- **Returning players** (anyone who has scored 5 Bites in one round) see only the room, the logo, their best score and "Tap to fly". The sheet stops showing from the next visit after that round.
-- **Tap to fly** is the main action: in the logo's gold, large and gently pulsing, just above the bed.
-- Under the best score: **"#1 this week: {name}, {score} bites"** from the weekly leaderboard. Tapping it opens the leaderboard. It's hidden while this week's board is empty or the leaderboard can't be reached.
+Kept simple since 22 December 2026. From top to bottom, in the 360x640 game space:
+
+- **The trophy and sound buttons**, and the logo.
+- **One status line** (y 160-210). Tapping it opens the leaderboard on This week. It says "You dey #1 this week · 109 Bites" when the player leads, otherwise "Best 42 · #1 Amos, 109", or "#1 this week: Amos, 109" with no best yet. With the leaderboard empty or out of reach it's "Best 42", or nothing without a best. A long name is cut short, never the numbers.
+- **Amos** hovering, and **Tap to fly** (y 383): the only gold words under the logo, with at least 24 px clear above and below.
+- **The Daily Room card** (y 432-476): the date, "Today's room #2" and a short status: "1 try", the score once flown ("95 Bites"), "No score" (left mid-flight), "Flying…" (in another tab), "Offline", or "New rules today · Reload". A friend's challenge takes this place while one is open.
+- **The sleeping man**, with nothing over him. The bed is drawn 17 px higher on this screen only (`TITLE_BED_LIFT`) and settles back as the round starts. It's a drawing: no hitbox moves.
+- **Three quiet buttons** (y 582-634): **Rooms**, **Missions** and **Wardrobe**. A red dot on Missions (a new week, or a mission just finished) or Wardrobe (a new outfit) clears once it's opened.
+
+**Features show gradually** (`SHOW_*` in the config; checked on the title screen, so a new one appears on the next visit):
+
+| When | Shows |
+| --- | --- |
+| First visit | the logo, Tap to fly, the trophy, sound and Skip intro |
+| After the first round | the status line |
+| After 5 Bites in one round | the Daily Room card |
+| After 3 finished rounds | Rooms, Missions, Wardrobe |
+| Saved best of 5 or more | everything |
+
+**The Rooms sheet** lists **Bedroom** (the normal game), **Today's room**, **Chill** ("No score, no wahala") and **Face-me-I-face-you** ("Soon"). The one the next round is flown in says "You dey here". **How to fly** is at its foot.
+
+Behind any sheet the room goes dark, and the logo, status line, cards and buttons are hidden. The ×, a tap outside or Escape closes it.
+
+**Phones with a home indicator:** `viewport-fit=cover` lets the game reach the edges. Where the bar under the game is smaller than the phone's bottom safe area (`--safe-b` in `style.css`), `src/main.js` fits the game above it, so the bottom buttons stay clear. The text here is at least 16 px in game space and the bottom buttons 52 px high: 14 and 46 CSS px on a 320x568 phone.
+
 - From the player's **3rd session**, a small paper note may ask: "Carry Amos go your home screen? One tap to play next time." with **Add** and **Not now**. See [Add to home screen](#add-to-home-screen).
 
 What the game remembers in the browser (localStorage), for each player:
@@ -115,7 +136,8 @@ What the game remembers in the browser (localStorage), for each player:
 | Key | Means |
 | --- | --- |
 | `amoskito.best` | best score on this phone |
-| `amoskito.scored5` | has scored 5 Bites in a round: no more notice sheet |
+| `amoskito.scored5` | has scored 5 Bites in a round: the Daily Room card shows |
+| `amoskito.missionsSeen` | the week and finished missions last seen in the Missions panel, for its red dot |
 | `amoskito.fanHint` | has seen the fan hint |
 | `amoskito.noiseHint` | has seen the "Easy! Your buzz dey wake am." hint |
 | `amoskito.player` | leaderboard name and secret key |
@@ -126,7 +148,7 @@ What the game remembers in the browser (localStorage), for each player:
 | `amoskito.homePrompt` | how often the home screen note has shown, when it may show again, and whether it's done |
 | `amoskito.trackLocal` | testing only: set to `1` to send usage counters from localhost |
 
-The sheet's position and size, the 5-Bite threshold, the "Tap to fly" position and the fan hint's text and timing are in the "Title screen" block of [`src/config.js`](src/config.js).
+When each feature shows, the status line's words, the "Tap to fly" position, the 12 px tap guard and the fan hint's text and timing are in the "Title screen" block of [`src/config.js`](src/config.js).
 
 ## Tuning
 
@@ -178,7 +200,7 @@ A new player (no best, never finished or skipped the lesson) starts in a guided 
 
 Gaps 1–3 move at 75% speed and are 140% as tall. Each gap's centre is at most 64 px from the last. Gaps 4–6 ease back to normal, and the noise meter, NEPA, coil smoke and gusts start after gap 6. Gravity, flap push and max fall speed don't change. The first floor touch before gap 1 bounces Amos up once, with "Tap now!".
 
-The title screen keeps to Tap to fly, the trophy, mute and **Skip intro** while the lesson waits: no wall notice, no "#1 this week" line, no home-screen note, and no hint lines during the flight. Clearing gap 3, tapping Skip intro or taking Small small ends the lesson for good (`amoskito.lesson`). After that, **How to fly** on the title screen plays the guided flight again. The counter `tutorial_step` records each gap (`done`) or a skip (`skipped`).
+The title screen keeps to Tap to fly, the trophy, mute and **Skip intro** while the lesson waits: no status line, cards or bottom buttons, no home-screen note, and no hint lines during the flight. Clearing gap 3, tapping Skip intro or taking Small small ends the lesson for good (`amoskito.lesson`). After that, **How to fly** at the foot of the Rooms sheet plays the guided flight again. The counter `tutorial_step` records each gap (`done`) or a skip (`skipped`).
 
 ### Crash tips (`CRASH_TIPS`)
 
@@ -237,7 +259,7 @@ localStorage.setItem('amoskito.testFlags', JSON.stringify({ GUIDED_FLIGHT: true,
 
 ### Noise and the swat
 
-Every flap makes noise, and noise wakes the sleeping man. The whole mechanic is in [`src/noise.js`](src/noise.js) and switches off with one setting: `NOISE_ENABLED: false` in `config.js` removes the meter, swats, sound rings, bubble, hint and notice line, and the game plays exactly as before.
+Every flap makes noise, and noise wakes the sleeping man. The whole mechanic is in [`src/noise.js`](src/noise.js) and switches off with one setting: `NOISE_ENABLED: false` in `config.js` removes the meter, swats, sound rings, bubble, hint, and the game plays exactly as before.
 
 **The annoyance meter** runs from 0 to 100. It starts at 0 each round and is frozen during the death sequence.
 
@@ -305,15 +327,15 @@ One room a day, the same for everyone, with one official flight at it; and **Bea
 
 ### How it plays
 
-- **Calendar tile.** Under Tap to fly on the title screen: "Today's room #12 · 1 official try", the date, and this week's attendance stamps. A shared link, `amoskito.app/daily/12`, opens the game on that tile (and the commit screen, if today's try is still open). An old room's link opens today's room. The Worker turns `/daily/12` into `/?daily=12` (`run_worker_first` in [`wrangler.jsonc`](wrangler.jsonc)).
+- **The card** on the title screen: the date, "Today's room #12" and "1 try". A shared link, `amoskito.app/daily/12`, opens the game on it (and the start sheet, if today's try is still open). An old room's link opens today's room. The Worker turns `/daily/12` into `/?daily=12` (`run_worker_first` in [`wrangler.jsonc`](wrangler.jsonc)).
 - **Warm-up first.** Tap to fly as usual plays a normal round (or the guided flight). Warm-ups never use today's room, and the room can't be practised until its official try is spent.
-- **Commit screen.** Tapping the tile shows "Your first flight counts. You fit practise after." and, before launch, that leaving or reloading after launch spends the try. Only **Start official flight** and then the launch tap spend it: Start fetches the try from the server and the game waits on "tap to fly" with an **Official · Room #12** tag; a reload at that point keeps the try.
+- **Start sheet.** Tapping the card opens "Daily Room #12", "Everybody dey fly this same room today.", the week's attendance stamps with today's ringed, "One try only. If you leave or reload, e don go.", **Start official flight** and **Not now**. Only **Start official flight** and then the launch tap spend it: Start fetches the try from the server and the game waits on "tap to fly" with an **Official · Room #12** tag; a reload at that point keeps the try.
 - **The first three gaps are spacious for everyone** (`DAILY.OPENING_*`: 25% taller, each within 48 px of the last).
-- **Result card.** "Daily Room #12", a one-line recap of what got Amos, the score, the rank ("#4 of 41 today") and the round's emoji story. **Practise this room** sits where Fly again usually is, marked "Unranked · same room"; under it **Share today's result** and **Today's board**. A guest can put a name on today's board from the card. **Back to the normal game** leaves the room.
-- **Afterwards** the tile shows the locked result ("Room #12 · 23 Bites · #4 today") and the time to tomorrow's room, at midnight Lagos time. It turns over by itself at midnight.
+- **Result card.** "Daily Room #12", a one-line recap of what got Amos, the score, the rank ("#4 of 41 today") and the round's emoji story. **Practise this room** sits where Fly again usually is, under "You fit practise now. E no dey count."; under it **Share today's result** and **Today's board**. A guest can put a name on today's board from the card. **Back to the normal game** leaves the room. When it's too much for the card, `fitDaily` in `src/ui.js` tightens it, then leaves out the Bites sum, the outfit or mission line and last the emoji story, so no line is cut off.
+- **Afterwards** the card shows the score ("23 Bites"). It turns over to tomorrow's room by itself at midnight, Lagos time.
 - **Attendance stamps.** Seven, Monday to Sunday, one for each day the player launched the Daily Room. No streaks. The days are kept in `amoskito.dailyDays` (for Phase 2.3's outfits at 7, 30 and 100 days; `daily.totalDays()`).
 - **Today board.** A third tab next to This week and All time: today's official flights, equal scores sharing a place. Guests appear as "Guest mosquito". Small small flights aren't on it.
-- **Share today's result** shares the text below and the WANTED poster stamped **ROOM #12**, with "Fly today's room at amoskito.app". The player's outfit is Phase 2.3.
+- **Share today's result** shares the text below and the WANTED poster stamped **ROOM #12**, with "Fly today's room at amoskito.app". Phones get the share sheet; elsewhere (or if the sheet fails) the image is saved and the text copied. **Fixed on 22 December 2026:** until then the button did nothing, because it called a function (`shareFile`) that was never written, so `share_done` has no `daily` rows from before.
 
 ```
 Amos Kito, Daily Room #12
@@ -334,7 +356,7 @@ Each 🦟 is 5 Bites, 💡 a NEPA event survived and 👋 a dodged swat, in the 
 - **Hidden tab, reload, closed tab.** The game pauses when the tab is hidden, as it always has. Leaving the page mid-flight tells the server at once (`sendBeacon`), and a reload is caught on the next load even if that message was lost (the flying tab marks itself in `sessionStorage`); either way the try is recorded as `abandoned`, apart from a real zero. A second tab opened meanwhile sees "flying in another tab" from the first tab's heartbeat instead. A try left `started` for 6 hours counts as abandoned.
 - **Lost connection.** The result is kept in `amoskito.daily` and retried every 15 seconds, when the browser comes back online, and on the next load. A late upload counts for the day the try started, within the run token's 6 hours. Launching while offline is allowed; the server then times the round from Start official flight.
 - **Score checks** are the normal ones: the score must be possible in the time the server saw (`maxBites`, with the try's rules version), and refusals go to `rejections` as `daily_too_high`, `daily_bad_score`, `daily_old_run`, `daily_other_tab` or `daily_abandoned`.
-- **Small small players** fly the room at their assist level (and the commit screen says so), can share, and don't post to the Today board.
+- **Small small players** fly the room at their assist level (the result card says so), can share, and don't post to the Today board.
 - **Debug keys** used mid-flight spend the try without counting the result.
 - **Known limit:** clearing the browser, or using a second name on another browser, gives another try.
 
@@ -406,7 +428,7 @@ Every Bite a player earns adds to a lifetime total that is never spent, and the 
 
 ### The wardrobe and the card
 
-- **Title screen.** Two small buttons under the window: **Amos wardrobe** (with a red dot when there's something new) and **Missions · 1/3**.
+- **Title screen.** **Missions** and **Wardrobe** in the bottom row, each with a red dot when there's something new.
 - **Amos wardrobe** shows Amos flapping in what he wears, the total ("312 total Bites · 9 days played"), one row per slot with **None** and each item, locked items as dark outlines with what they need ("5,000 Bites", "7 days"), and the exact distance to the next one ("7 Bites to the face cap"). Tap an item to wear it, tap it again (or None) to take it off. Under that: "Your outfits live in this browser. Clearing its data loses them.", and the recovery code (below).
 - **The game over card** shows one progress line, in this order: a new unlock ("New outfit: Face cap! Mosquito don become chairman!") with **Wear now**; else a mission finished in that round ("Mission done: Score 10 Bites in one round · +25 Bites"); else the distance to the next outfit. Dazed Amos on the card wears his outfits.
 - **The share poster** shows his outfits, and a gold frame when all three of the week's missions are done.
@@ -515,17 +537,21 @@ Against the local stack, Edge at 360x640, in the test tools (`ap24.mjs`, `fair24
 
 ## Phase 2.5: the Face-me-I-face-you corridor
 
-### The "Coming soon" tile (`CORRIDOR_TEASER`)
+### The "Soon" row (`CORRIDOR_TEASER`)
 
-Before the corridor is built, the plan asks to count how many players want it. With `CORRIDOR_TEASER` on, the title screen shows a second calendar page under the Daily Room tile: the corridor's picture (`assets/rooms/corridor/tile_corridor.webp`, 480x387, shown as a small thumbnail), "Face-me-I-face-you", "Coming soon" and a red SOON stamp. How to fly moves down to make room. The tile shows wherever the Daily Room tile would (not during the guided first flight, a friend's challenge, the commit screen or the wardrobe), and on its own place if the Daily Room is off.
+Before the corridor is built, the plan asks to count how many players want it. With `CORRIDOR_TEASER` on, the Rooms sheet ends with the corridor's picture (`assets/rooms/corridor/tile_corridor.webp`, 480x387, shown small), "Face-me-I-face-you" and "Soon".
 
-A tap shakes the tile, shows "Landlord never open gate. Soon!" and sends `room_teaser_tap` (label `corridor`). The first time the tile shows in a session it sends `room_teaser_shown` (label `corridor`); the session number it was sent in is kept in `amoskito.teaserShown`, so a reload doesn't send it again. Both are on the Worker's list. See [Do players want the corridor?](#phase-2-metrics) for the query. The only new file in the first load is the tile picture (14 KB). Once `ROOM_CORRIDOR` is on, the tile becomes the way into the room and these two counters stop.
+A tap shakes the row, shows "Landlord never open gate. Soon!" and sends `room_teaser_tap` (label `corridor`). The first time the Rooms sheet opens in a session it sends `room_teaser_shown` (label `corridor`); the session number it was sent in is kept in `amoskito.teaserShown`, so opening it again or a reload doesn't send it again. Both are on the Worker's list. See [Do players want the corridor?](#phase-2-metrics) for the query.
+
+**Changed on 22 December 2026:** until then this was a card on the title screen, and `room_teaser_shown` was sent when that card showed. Now it's sent when the Rooms sheet opens, so there are far fewer of them and a larger share of them tap. Don't compare the numbers across that date.
+
+Once `ROOM_CORRIDOR` is on, the row becomes the way into the room and these two counters stop.
 
 ### The room (`ROOM_CORRIDOR`, off)
 
 A second room: the corridor of a face-me-I-face-you house, with a neighbour asleep on his mat. The code is [`src/corridor.js`](src/corridor.js) and its numbers are in `CONFIG.CORRIDOR`. All the art (`assets/rooms/corridor/`) is 2x and drawn at half size.
 
-**Getting in.** The corridor opens at **1,000 total Bites** (the outfits' total). With `ROOM_CORRIDOR` on, the title tile shows "400 of 1,000 Bites to open" and a LOCKED stamp; a tap says how many more Bites are needed. From 1,000 Bites it says "Tap to enter · unranked": a tap loads the room and switches to it ("You dey the corridor"), and another tap goes back to the bedroom. The choice is kept in `amoskito.room`. Nothing of the room loads until it's chosen: its code (`corridor.js`, with its art table and sounds) and its nine pictures (`bg_corridor`, the neighbour asleep and awake, the three obstacles and the three door frames) are fetched on that tap, about 230 KB.
+**Getting in.** The corridor opens at **1,000 total Bites** (the outfits' total). With `ROOM_CORRIDOR` on, its row in the Rooms sheet shows "400 of 1,000 Bites to open"; a tap says how many more Bites are needed. From 1,000 Bites it says "Tap to enter · unranked": a tap loads the room and switches to it ("You dey the corridor"), and another tap goes back to the bedroom. The choice is kept in `amoskito.room`. Nothing of the room loads until it's chosen: its code (`corridor.js`, with its art table and sounds) and its nine pictures (`bg_corridor`, the neighbour asleep and awake, the three obstacles and the three door frames) are fetched on that tap, about 230 KB.
 
 **Unranked at launch.** A corridor round shows "Corridor · unranked" on its badge. It never sets a best, starts no run token and posts nothing to any board, so the weekly and all-time boards stay bedroom-only. Its Bites still count towards outfits and missions. If it is ranked later (`CORRIDOR.RANKED`), its run token already carries the room: `POST /api/runs` takes `room` (`bedroom` or `corridor`, anything else is refused), the Worker keeps it in the run's new `room` column, and a run started in the corridor can't post a score until the Worker's `RANKED_ROOMS` includes it, whatever mode it claims.
 
@@ -578,15 +604,15 @@ Relaxing, Funny, Exciting, Frustrating or Skip, on the game over card ([`src/moo
 
 ### Chill mode (`CHILL_MODE`)
 
-The **Chill** button on the title screen. Anyone can fly with Small small's easiest settings (level 3: slow, wide gaps, no speed-up, no noise meter or swat, harmless coil smoke, NEPA from 10 Bites at half strength, one free knock a round), with the buzz and room sounds at half volume (`CHILL.QUIET`).
+**Chill** in the Rooms sheet. Anyone can fly with Small small's easiest settings (level 3: slow, wide gaps, no speed-up, no noise meter or swat, harmless coil smoke, NEPA from 10 Bites at half strength, one free knock a round), with the buzz and room sounds at half volume (`CHILL.QUIET`).
 
 - No leaderboard, no best, no run token, no level changes, no tips. Bites count towards outfits, and for missions a Chill round counts like a Small small one.
-- It stays on, reloads included (`amoskito.chill`), until the button or the card's "Back to the normal game" turns it off. It plays in the bedroom: picking the corridor ends it. The Daily Room and challenge links are flown as usual.
+- It stays on, reloads included (`amoskito.chill`), until **Bedroom** in the Rooms sheet or the card's "Back to the normal game" turns it off. It plays in the bedroom: picking the corridor ends it. The Daily Room and challenge links are flown as usual.
 - Rounds report mode `chill`.
 
 ### The daily reminder (`DAILY_REMINDERS`)
 
-"Oga don sleep. Today's room dey wait.", between 8 and 9 PM Lagos time, on days the player hasn't flown the Daily Room. Opt-in, with a button on the Daily Room's start screen and on the Today board. It's only offered when the game runs from the home screen (on iPhone, iOS 16.4 or later).
+"Oga don sleep. Today's room dey wait.", between 8 and 9 PM Lagos time, on days the player hasn't flown the Daily Room. Opt-in, with a button at the foot of the Today board. It's only offered when the game runs from the home screen (on iPhone, iOS 16.4 or later).
 
 - **In the browser:** [`src/reminders.js`](src/reminders.js) asks permission and hands the Worker the phone's push address. [`sw.js`](sw.js) only shows the message and opens today's room; it caches nothing, and is installed only when the reminder is turned on. If the game is already open, a tap just brings it forward.
 - **In the Worker:** [`worker/reminders.js`](worker/reminders.js) runs from its own cron trigger every 5 minutes from 20:00 to 20:55, 40 phones a run (480 an evening, inside the free plan's limit; raise `PER_RUN` on a paid plan). The push has no payload. An address the push service says is gone is deleted, as is one that fails 10 evenings in a row. It only ever calls the browser makers' push services.
@@ -606,6 +632,18 @@ npx wrangler d1 execute amos-kito --remote --command "SELECT COUNT(*) AS phones,
 - **A real push**, from the Worker's code through Microsoft's service to Edge on Windows: delivered and shown. Not tried on a real Android phone or iPhone.
 - **The landlord's line:** once per event, after the third knock, over before the first door, cut by a crash, not loaded in the bedroom.
 - Earlier suites still pass, and the bedroom plays exactly as before.
+
+## Simpler title screen (22 December 2026)
+
+Layout and copy only: the title screen, the Rooms sheet, the Daily Room's start sheet and its result card. What each does is in [Title screen](#title-screen) and [Phase 2.2](#phase-22-the-daily-room-daily_room). The "NOTICE TO ALL MOSQUITOES" sheet, the Chill button and the corridor's card are gone from the title screen.
+
+Checked against the local stack in Edge at 360x640, 390x844 and 320x568:
+
+- **Layout:** no text overlaps, is cut off or is under 14 CSS px on the title screen (first visit, returning, leading the week, Daily Room flown), the Rooms sheet, the Daily Room sheet and its result card. (The Missions and Wardrobe panels weren't part of this and still have smaller labels.)
+- **Taps:** 25 or more taps just outside the buttons at each size start no round; "Tap to fly" does; the sound button still works.
+- **Showing gradually,** the status line's four cases, the red dots clearing and coming back with new missions, and `room_teaser_shown` sent once, when the sheet opens.
+- **Sharing today's result:** with a share sheet, without one, without file sharing, closed, and failing.
+- **Play is unchanged:** 20 calm and 20 frantic autopilot rounds give the same scores, crashes and hitboxes at every frame as the version before. The Daily Room API 40/40 and screens 55/55, outfits and missions 48/48, and the Phase 2.1 checks also pass, with their selectors and words updated.
 
 ## Sound
 
@@ -762,7 +800,7 @@ The card's size, the 300 KB limit and the "This mosquito" fallback are in the "S
 
 ## Add to home screen
 
-A small paper note on the title screen, like the "Notice to all mosquitoes" sheet: "Carry Amos go your home screen? One tap to play next time." with **Add** and **Not now**.
+A small paper note on the title screen, above "Tap to fly": "Carry Amos go your home screen? One tap to play next time." with **Add** and **Not now**.
 
 - It shows only on the **title screen**, never during play or on the game over screen. Tapping the room behind it still starts a round, and the note goes away.
 - Only from the player's **3rd session** (a new session starts after 30 minutes away; see [Usage counters](#usage-counters)).
@@ -822,8 +860,8 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | `mission_done` | Bites awarded | the mission id |
 | `cosmetic_unlocked` / `cosmetic_worn` | total Bites | the cosmetic id |
 | `mood` | | `relaxing`, `funny`, `exciting`, `frustrating` or `skip` |
-| `room_teaser_shown` | | the room (`corridor`): its "Coming soon" tile showed, once a session |
-| `room_teaser_tap` | | the room (`corridor`): each tap on that tile |
+| `room_teaser_shown` | | the room (`corridor`): the Rooms sheet opened with its "Soon" row, once a session. **Until 22 December 2026:** its card showed on the title screen |
+| `room_teaser_tap` | | the room (`corridor`): each tap on that row |
 | `reminder_on` / `reminder_off` | | the daily reminder was turned on or off |
 | `reminder_opened` | | the game was opened from the reminder |
 
@@ -941,7 +979,7 @@ npx wrangler d1 execute amos-kito --remote --command "WITH t AS (SELECT CAST((st
 
 To see only the deaths that kept new players from clearing 3 gaps, add `AND gaps < 3` after `cause IS NOT NULL`.
 
-**Do players want the corridor?** The share of devices shown its "Coming soon" tile that tapped it at least once, and the taps in all:
+**Do players want the corridor?** The share of devices shown its "Soon" row that tapped it at least once, and the taps in all. "Shown" has meant opening the Rooms sheet since 22 December 2026, and seeing the title screen before that, so look at one side of that date at a time (`AND day >= CAST(strftime('%s', '2026-12-22') / 86400 AS INTEGER)`):
 
 ```powershell
 npx wrangler d1 execute amos-kito --remote --command "WITH s AS (SELECT DISTINCT device_id FROM events WHERE name = 'room_teaser_shown' AND detail = 'corridor'), t AS (SELECT DISTINCT device_id FROM events WHERE name = 'room_teaser_tap' AND detail = 'corridor') SELECT (SELECT COUNT(*) FROM s) AS shown, (SELECT COUNT(*) FROM s WHERE device_id IN t) AS tapped, ROUND(100.0 * (SELECT COUNT(*) FROM s WHERE device_id IN t) / MAX(1, (SELECT COUNT(*) FROM s)), 1) AS pct_tapped, (SELECT COUNT(*) FROM events WHERE name = 'room_teaser_tap' AND detail = 'corridor') AS taps"

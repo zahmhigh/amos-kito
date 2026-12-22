@@ -1,10 +1,10 @@
-// Phase 2.3 screens (COSMETICS, MISSIONS): the title screen's two small
-// buttons, the Amos wardrobe, this week's missions, the one progress line on
+// Phase 2.3 screens (COSMETICS, MISSIONS): the title screen's Missions and
+// Wardrobe buttons, the Amos wardrobe, this week's missions, the one progress line on
 // the game over card, and the outfits on dazed Amos there.
 
 import { CONFIG } from './config.js';
 import { online } from './online.js';
-import { progress } from './progress.js';
+import { progress, weekOf } from './progress.js';
 import { ASSETS, drawSprite, frameAt, getImage } from './sprites.js';
 import { drawWear, loadOutfits, loadGold, outfitArt, spriteFor, dazedFile } from './outfits.js';
 
@@ -35,7 +35,6 @@ export class ProgressUi {
   constructor(ui, game) {
     this.ui = ui;
     this.game = game;
-    this.extras = $('#title-extras');
     this.wardrobe = $('#wardrobe');
     this.missionsEl = $('#missions');
     this.wardrobeBtn = $('#open-wardrobe');
@@ -69,6 +68,8 @@ export class ProgressUi {
     this.raf = 0;
     this.labelButtons();
     if (CONFIG.COSMETICS) loadOutfits().then(() => this.labelButtons());
+    $('span', this.wardrobeBtn).textContent = CONFIG.WARDROBE.BUTTON;
+    $('span', this.missionsBtn).textContent = CONFIG.MISSIONS_TEXT.BUTTON;
     setTimeout(() => this.pushCopy(), 3000);
   }
 
@@ -83,24 +84,30 @@ export class ProgressUi {
     this.labelButtons();
   }
 
-  // Called every frame from Ui.sync(): the two buttons show on the title screen.
+  // Called every frame from Ui.sync(): both panels live on the title screen only.
   sync(onTitle) {
-    const show = onTitle && !this.open();
-    if (this.extras.hidden === show) this.extras.hidden = !show;
     if (!onTitle && this.open()) this.close();
   }
 
+  // The red dots: a new outfit, or missions not looked at yet (a new week's,
+  // or one just finished). Opening the panel clears its dot.
   labelButtons() {
-    if (CONFIG.COSMETICS) {
-      const fresh = progress.get().fresh.length;
-      this.wardrobeBtn.textContent = CONFIG.WARDROBE.TITLE;
-      this.wardrobeBtn.classList.toggle('dot', fresh > 0);
-    }
+    const dot = (btn, text, fresh) => {
+      btn.classList.toggle('dot', fresh);
+      btn.setAttribute('aria-label', fresh ? `${text} (new)` : text);
+    };
+    if (CONFIG.COSMETICS) dot(this.wardrobeBtn, CONFIG.WARDROBE.BUTTON, progress.get().fresh.length > 0);
     if (CONFIG.MISSIONS) {
-      const list = progress.missions(this.game.learner.on);
-      const done = list.filter((m) => m.done).length;
-      this.missionsBtn.textContent = `Missions · ${done}/${list.length}`;
+      let seen = null;
+      try { seen = localStorage.getItem(CONFIG.MISSIONS_SEEN_KEY); } catch (e) { seen = this.missionsMark(); }
+      dot(this.missionsBtn, CONFIG.MISSIONS_TEXT.BUTTON, seen !== this.missionsMark());
     }
+  }
+
+  // This week's missions as the player would see them: the week, and which are done.
+  missionsMark() {
+    const done = progress.missions(this.game.learner.on).filter((m) => m.done).map((m) => m.id);
+    return [weekOf().id, ...done].join(' ');
   }
 
   // ---- Wardrobe ----
@@ -295,6 +302,7 @@ export class ProgressUi {
     this.wardrobe.hidden = true;
     cancelAnimationFrame(this.raf);
     this.missionsEl.hidden = false;
+    try { localStorage.setItem(CONFIG.MISSIONS_SEEN_KEY, this.missionsMark()); } catch (e) { /* no storage: no dot either */ }
     const T = CONFIG.MISSIONS_TEXT;
     const list = progress.missions(this.game.learner.on);
     const ol = $('.ms-list', this.missionsEl);

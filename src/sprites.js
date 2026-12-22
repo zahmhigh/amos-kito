@@ -103,7 +103,6 @@ export const ASSETS = {
     drawW: 80, drawH: CONFIG.CLOTHES_HEIGHT, offsetX: -5,
     anchor: 'bottom', // bottom garment sits at the gap, top runs off screen
     obstacle: true,
-    thumb: { x: 0, y: 512, w: 160, h: 258 }, // tutorial crop (source px): bottom garments
     hitboxes: [{ x: 8, w: 54, top: 0, bottom: 0 }],
     placeholder: [
       { x: 33, w: 4, top: 0, bottom: 0, color: '#8a7f73' },
@@ -121,7 +120,6 @@ export const ASSETS = {
     drawW: 70, drawH: 400, offsetX: 0,
     anchor: 'top', // carved top at the gap, base runs off the bottom
     obstacle: true,
-    thumb: { x: 0, y: 0, w: 140, h: 250 },   // tutorial crop: carved top
     hitboxes: [
       { x: 5, w: 60, top: 5, h: 48 },     // ball
       { x: 3, w: 64, top: 76, h: 22 },    // collar
@@ -139,7 +137,6 @@ export const ASSETS = {
     drawW: 70, drawH: 313.5, offsetX: 0,
     anchor: 'bottom', // coil fixed on the floor, smoke stretched/trimmed above
     obstacle: true,
-    thumb: { x: 0, y: 330, w: 140, h: 297 }, // tutorial crop: coil and its smoke
     hitboxes: [
       { x: 26, w: 26, top: 0, bottom: 40, smoke: true }, // smoke column, ~26 px, full height
       { x: 2, w: 66, bottom: 16, h: 25 },   // coil
@@ -601,22 +598,4 @@ export function drawArt(ctx, key, rect, { lit = false, src = null } = {}) {
   if (!img) { if (!src) drawPlaceholder(ctx, key, rect); return; }
   if (src) ctx.drawImage(img, 0, src.y, img.width, src.h, rect.x, rect.y, rect.w, rect.h);
   else ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h);
-}
-
-// Draw an obstacle's tutorial thumbnail (its "thumb" crop) fitted inside box,
-// centred and bottom-aligned. Falls back to its placeholder colours.
-export function drawThumb(ctx, key, box) {
-  const a = ASSETS[key];
-  const img = litArt[key] || images[key];
-  const c = a.thumb;
-  const s = Math.min(box.w / c.w, box.h / c.h);
-  const w = c.w * s;
-  const h = c.h * s;
-  const x = box.x + (box.w - w) / 2;
-  const y = box.y + box.h - h;
-  if (!img) {
-    drawPlaceholder(ctx, key, { x, y, w, h });
-    return;
-  }
-  ctx.drawImage(img, c.x, c.y, c.w, c.h, x, y, w, h);
 }

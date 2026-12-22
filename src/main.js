@@ -72,10 +72,22 @@ if (CONFIG.DAILY_ROOM && ui) {
 let scale = 1;
 let dpr = 1;
 
+// The phone's bottom safe area (the home indicator), from --safe-b in style.css.
+function safeBottom() {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-b')) || 0;
+}
+
 function resize() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   scale = Math.min(vw / CONFIG.WIDTH, vh / CONFIG.HEIGHT);
+  // Tall phones have a bar under the game that already clears the home
+  // indicator. Where it doesn't, fit the game above it, so the title
+  // screen's bottom buttons stay in reach.
+  let pad = safeBottom();
+  if ((vh - CONFIG.HEIGHT * scale) / 2 >= pad) pad = 0;
+  if (pad) scale = Math.min(vw / CONFIG.WIDTH, (vh - pad) / CONFIG.HEIGHT);
+  document.body.style.paddingBottom = pad ? `${pad}px` : '';
   dpr = Math.min(window.devicePixelRatio || 1, 3);
   const cssW = Math.floor(CONFIG.WIDTH * scale);
   const cssH = Math.floor(CONFIG.HEIGHT * scale);
@@ -110,6 +122,7 @@ window.addEventListener('pointerdown', (e) => {
   if (onUi(e)) return;
   if (e.button !== undefined && e.button > 0) return; // left click / touch only
   e.preventDefault();
+  if (ui && ui.nearButton(e.clientX, e.clientY)) return; // a near miss on the title screen isn't "Tap to fly"
   const p = toLogical(e.clientX, e.clientY);
   game.press(p.x, p.y);
 }, { passive: false });
