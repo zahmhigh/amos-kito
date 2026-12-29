@@ -89,7 +89,7 @@ function touch() {
 // The counters the Worker accepts (EVENTS in worker/index.js; keep the two in
 // step). Anything else is dropped here, with a warning, before it's sent.
 export const EVENTS = [
-  'visit', 'round_start', 'round_end', 'new_best', 'share_tap', 'share_done', 'name_saved',
+  'visit', 'title_shown', 'first_tap', 'round_start', 'round_end', 'new_best', 'share_tap', 'share_done', 'name_saved',
   'home_prompt_shown', 'home_prompt_accepted', 'home_prompt_dismissed', 'app_installed',
   'swat_warning', 'swat_dodged', 'swat_death', 'meter_peak',
   // Phase 2. Wired up; each is sent once its feature exists and is switched on.

@@ -92,6 +92,8 @@ const RATE_LIMITS = {
 const ANY_ID = 'any_id';
 const EVENTS = {
   visit: null,
+  title_shown: null,                // n: ms from opening the page to the title screen
+  first_tap: ['loading', 'title'],  // n: ms from opening the page; label: what was up
   round_start: null,
   round_end: null,
   new_best: null,

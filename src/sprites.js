@@ -421,8 +421,14 @@ export function loadAsset(key) {
 }
 
 // Load every asset but the lazy ones (loaded by loadAsset when needed).
-export function loadAssets() {
-  return Promise.all(Object.keys(ASSETS).filter((key) => !ASSETS[key].lazy).map(loadAsset));
+// `onProgress`: called with the share done so far (0 to 1) as each one finishes.
+export function loadAssets(onProgress = () => {}) {
+  const keys = Object.keys(ASSETS).filter((key) => !ASSETS[key].lazy);
+  let done = 0;
+  return Promise.all(keys.map((key) => loadAsset(key).then(() => {
+    done += 1;
+    onProgress(done / keys.length);
+  })));
 }
 
 export function hasImage(key) {

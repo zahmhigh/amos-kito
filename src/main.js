@@ -103,6 +103,25 @@ window.addEventListener('orientationchange', resize);
 resize();
 
 // ---- Input ----
+// True once the title screen has been drawn. Until then the loading screen is
+// up, and taps and keys do nothing (a tap would start a round nobody can see).
+let ready = false;
+
+// Milliseconds since the page was opened, up to 100 s (the most the Worker takes).
+const sinceOpen = () => Math.min(performance.now(), 100000);
+
+// first_tap: the first tap, click or Space/Enter since the page opened, on
+// anything. The number is how long after opening (ms); the label says whether
+// the loading screen was still up.
+function firstTap(e) {
+  if (e.type === 'keydown' && !['Space', 'Enter'].includes(e.code)) return;
+  window.removeEventListener('pointerdown', firstTap, true);
+  window.removeEventListener('keydown', firstTap, true);
+  track('first_tap', sinceOpen(), ready ? 'title' : 'loading');
+}
+window.addEventListener('pointerdown', firstTap, true);
+window.addEventListener('keydown', firstTap, true);
+
 function toLogical(clientX, clientY) {
   const r = canvas.getBoundingClientRect();
   return {
@@ -122,6 +141,7 @@ window.addEventListener('pointerdown', (e) => {
   if (onUi(e)) return;
   if (e.button !== undefined && e.button > 0) return; // left click / touch only
   e.preventDefault();
+  if (!ready) return;
   if (ui && ui.nearButton(e.clientX, e.clientY)) return; // a near miss on the title screen isn't "Tap to fly"
   const p = toLogical(e.clientX, e.clientY);
   game.press(p.x, p.y);
@@ -144,11 +164,13 @@ for (const type of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'dblc
   }, { passive: false });
 }
 // Older iOS only unlocks audio from touchend, so try there too.
-window.addEventListener('touchend', () => audio.unlock(), { passive: true });
+// (Not while loading: the sounds would download first and hold up the pictures.)
+window.addEventListener('touchend', () => { if (ready) audio.unlock(); }, { passive: true });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return; // typing a name
+  if (!ready) return; // still loading
   if (e.code === 'Space' || e.key === ' ') {
     e.preventDefault();
     if (e.repeat) return; // holding Space never repeats
@@ -209,11 +231,24 @@ function frame(now) {
   ctx.imageSmoothingQuality = 'high';
   game.draw(ctx);
   if (ui) ui.sync();
+  if (!ready) titleShown();
 
   requestAnimationFrame(frame);
 }
 
-loadAssets().then(() => {
+// The first frame is drawn: take the loading screen away and count it, with how
+// long after opening the page (ms). Browsers draw no frames in a hidden tab, so
+// a page nobody looked at never counts.
+function titleShown() {
+  ready = true;
+  const el = document.getElementById('loading');
+  el.classList.add('done');
+  setTimeout(() => el.remove(), 250);
+  track('title_shown', sinceOpen());
+}
+
+const loadingBar = document.querySelector('#loading .ld-bar i');
+loadAssets((p) => { loadingBar.style.transform = `scaleX(${Math.max(0.05, p)})`; }).then(() => {
   last = performance.now();
   requestAnimationFrame(frame);
 });

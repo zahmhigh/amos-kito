@@ -33,9 +33,35 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="stylesheet" href="style.css">
+  <!-- The loading screen's styles are here, and style.css loads after it in the
+       body, so it shows as soon as this page arrives, before any other file. -->
+  <style>
+    html, body { margin: 0; background: #0d1119; }
+    #loading {
+      position: fixed; inset: 0; z-index: 10; background: #0d1119; color: #ffe9b8;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      font: 600 16px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center;
+      transition: opacity 0.2s;
+    }
+    #loading.done { opacity: 0; pointer-events: none; }
+    #loading .ld-logo { position: relative; width: min(300px, 80vw); height: 150px; }
+    #loading img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+    #loading b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 44px; font-weight: 900; color: #ffc52e; }
+    #loading .has-logo img { opacity: 1; }
+    #loading .has-logo b { visibility: hidden; }
+    #loading .ld-bar { width: 180px; height: 8px; border-radius: 4px; background: #2a3347; overflow: hidden; }
+    #loading .ld-bar i { display: block; height: 100%; width: 100%; border-radius: 4px; background: #ffc52e; transform: scaleX(0.05); transform-origin: 0 0; transition: transform 0.2s; }
+  </style>
 </head>
 <body>
+  <!-- Up until the title screen is drawn (src/main.js removes it). -->
+  <div id="loading" role="status">
+    <div class="ld-logo"><b>Amos Kito</b><img src="assets/images/logo.webp" alt="" fetchpriority="high" onload="this.parentNode.classList.add('has-logo')"></div>
+    <div>Loading... Amos dey come.</div>
+    <div class="ld-bar" aria-hidden="true"><i></i></div>
+  </div>
+  <link rel="stylesheet" href="style.css">
+
   <canvas id="game" aria-label="Amos Kito game. Tap, click or press Space to fly."></canvas>
 
   <!-- Game over card and leaderboard, laid out in the game's 360x640 space (src/ui.js) -->

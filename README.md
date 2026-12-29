@@ -633,6 +633,14 @@ npx wrangler d1 execute amos-kito --remote --command "SELECT COUNT(*) AS phones,
 - **The landlord's line:** once per event, after the third knock, over before the first door, cut by a crash, not loaded in the bedroom.
 - Earlier suites still pass, and the bedroom plays exactly as before.
 
+## Loading screen
+
+The logo, "Loading... Amos dey come." and a bar that fills as the images arrive, until the title screen is drawn. Before this, a slow phone saw a blank dark screen until every start-up image was in.
+
+- Its HTML and styles are at the top of [`index.html`](index.html), and `style.css` loads after it, so it shows before any other file arrives. The name shows as plain text until the logo is in.
+- [`src/main.js`](src/main.js) moves the bar and takes the screen away on the first frame. Until then taps and keys do nothing; before, a tap on the blank screen started a round nobody could see.
+- Two counters measure it: `title_shown` and `first_tap` (see [Usage counters](#usage-counters)).
+
 ## Simpler title screen (22 December 2026)
 
 Layout and copy only: the title screen, the Rooms sheet, the Daily Room's start sheet and its result card. What each does is in [Title screen](#title-screen) and [Phase 2.2](#phase-22-the-daily-room-daily_room). The "NOTICE TO ALL MOSQUITOES" sheet, the Chill button and the corridor's card are gone from the title screen.
@@ -825,6 +833,8 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | Event | Number | Label |
 | --- | --- | --- |
 | `visit` | | once per session |
+| `title_shown` | milliseconds from opening the page | once per page load, when the title screen is first drawn. Never in a tab that stayed hidden; one opened in the background counts its waiting time too |
+| `first_tap` | milliseconds from opening the page | once per page load, the first tap, click or Space/Enter on anything: `loading` (the loading screen was still up, so it did nothing) or `title` |
 | `round_start` | | also carries the mode and the first-session flag (below) |
 | `round_end` | the score | also carries the mode, gaps cleared, what killed Amos and the first-session flag (below) |
 | `meter_peak` | the round's highest noise meter level (0–100) | sent with every `round_end` while `NOISE_ENABLED` is on |
@@ -877,6 +887,12 @@ There's no stats page. Paste these instead (`--remote` reads the live database; 
 
 ```powershell
 npx wrangler d1 execute amos-kito --remote --command "SELECT date(e.day * 86400, 'unixepoch') AS date, COUNT(DISTINCT e.device_id) AS visitors, COUNT(DISTINCT CASE WHEN d.first_day = e.day THEN e.device_id END) AS new_visitors, SUM(e.name = 'visit') AS sessions FROM events e JOIN devices d ON d.id = e.device_id GROUP BY e.day ORDER BY e.day DESC LIMIT 30"
+```
+
+**Where new visitors stop** (on each device's first day: saw the title screen, tapped, played). `never_saw_title` left while it was loading, or never had the page in view; `saw_but_never_played` saw the game and left. Counts from the day these counters went live, and that first day also includes visitors from before the update:
+
+```powershell
+npx wrangler d1 execute amos-kito --remote --command "WITH s AS (SELECT MIN(day) AS d0 FROM events WHERE name = 'title_shown'), c AS (SELECT d.first_day, EXISTS (SELECT 1 FROM events e WHERE e.device_id = d.id AND e.day = d.first_day AND e.name = 'title_shown') AS title, EXISTS (SELECT 1 FROM events e WHERE e.device_id = d.id AND e.day = d.first_day AND e.name = 'first_tap') AS tapped, EXISTS (SELECT 1 FROM events e WHERE e.device_id = d.id AND e.day = d.first_day AND e.name = 'round_start') AS played, (SELECT MIN(n) FROM events e WHERE e.device_id = d.id AND e.day = d.first_day AND e.name = 'title_shown') AS ms FROM devices d WHERE d.first_day >= (SELECT d0 FROM s)) SELECT date(first_day * 86400, 'unixepoch') AS first_seen, COUNT(*) AS new_devices, SUM(title) AS saw_title, SUM(tapped) AS tapped, SUM(played) AS played, SUM(NOT title) AS never_saw_title, SUM(title AND NOT played) AS saw_but_never_played, ROUND(AVG(ms) / 1000.0, 1) AS avg_load_secs FROM c GROUP BY first_day ORDER BY first_day DESC LIMIT 30"
 ```
 
 **Rounds per visitor per day**:
