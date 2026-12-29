@@ -40,7 +40,7 @@ export const SCORE_LIMIT = {
   DODGE_BONUS: 4,          // rules with the dodge reward: at most 2 paid dodges of 2 Bites
   // Phase 2.5, the corridor only: "Landlord don come!" pays +3 for clearing its doors.
   LANDLORD_BONUS: 3,
-  FIRST_LANDLORD_S: 30,    // earliest: 24 s wait + the last pair + knocks + five doors at 180 px/s
+  FIRST_LANDLORD_S: 20,    // earliest: 14 s wait + the last pair + knocks + five doors at 180 px/s
   LANDLORD_EVERY_S: 45,    // then at most one per 45 s: 40 s wait + the event
 };
 
@@ -127,6 +127,10 @@ const EVENTS = {
   reminder_on: null,
   reminder_off: null,
   reminder_opened: null,                    // the game was opened from it
+  // Phase 3.
+  swat_seen: null,                          // n: the gap ahead when a round's first swat started (once a round)
+  quick_retry: ['quick', 'normal'],         // n: ms from a crash to the next flap; label: which timing that crash had
+  drill_result: ['skipped', 'dodged', 'caught', 'crashed'], // n: 1 if the player had already dodged it once before, else 0
 };
 const EVENTS_PER_REQUEST = 25;
 
@@ -134,8 +138,11 @@ const EVENTS_PER_REQUEST = 25;
 const EVENT_FIELDS = {
   round_start: ['mode', 'first'],
   round_end: ['mode', 'first', 'gaps', 'cause'],
+  swat_seen: ['mode'],
+  quick_retry: ['mode'],
+  drill_result: ['mode'],
 };
-const MODES = ['classic', 'guided', 'learner', 'daily', 'practice', 'chill', 'challenge', 'corridor'];
+const MODES = ['classic', 'guided', 'learner', 'daily', 'practice', 'chill', 'challenge', 'corridor', 'drill'];
 const CAUSES = ['floor', 'clothes', 'bedpost', 'coil', 'smoke', 'swat', 'line', 'net', 'bat', 'gecko', 'spray',
   'wrappers', 'buckets', 'stove', 'door']; // Phase 2.5: the corridor's obstacles and the landlord's doors
 

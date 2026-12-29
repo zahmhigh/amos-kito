@@ -114,6 +114,9 @@ class Course {
   }
   baseGap(bites, index) { return gapFor(this.byGaps ? index - 1 : bites); }
   spacing() { return CONFIG.PAIR_SPACING; }
+  // The Wake Oga drill only: extra px after pair `index`, and a set bottom obstacle.
+  extraAfter() { return 0; }
+  bottom() { return null; }
   // gapTop for pair `index` (1 = the first pair), given the last pair's centre.
   // The Daily Room's opening keeps each gap near the last (and the first near Amos).
   gapTop(index, gap, prevCentre, speed) {
@@ -219,7 +222,29 @@ class CorridorCourse extends Course {
   trickyOn() { return false; }
 }
 
+// Phase 3: "Wake Oga", the buzz drill (CONFIG.DRILL, src/drill.js). Six set gaps
+// at one speed, then ordinary ones from a fixed seed, so it's the same every time.
+class DrillCourse extends Course {
+  constructor(opts) {
+    super('drill', opts);
+  }
+
+  speed() { return CONFIG.DRILL.SPEED; }
+  baseGap(bites, index) { return index === CONFIG.DRILL.EAR_PAIR ? CONFIG.DRILL.EAR_GAP : CONFIG.DRILL.GAP; }
+  gapTop(index, gap, prevCentre, speed) {
+    const c = CONFIG.DRILL.CENTRES[index - 1];
+    return c === undefined ? super.gapTop(index, gap, prevCentre, speed) : clampTop(c - gap / 2, gap);
+  }
+  bottom(index) { return CONFIG.DRILL.BOTTOMS[index - 1] || null; }
+  extraAfter(index) {
+    return index === CONFIG.DRILL.EAR_PAIR ? CONFIG.DRILL.AFTER_EAR - CONFIG.OBSTACLE_WIDTH - this.spacing() : 0;
+  }
+  trickyOn() { return false; }
+  nepaOn() { return false; }
+}
+
 export function makeCourse(mode, level = 0, opts = {}) {
+  if (mode === 'drill') return new DrillCourse(opts);
   if (mode === 'corridor') return new CorridorCourse(opts);
   if (mode === 'guided' || mode === 'practice') return new GuidedCourse(mode, opts);
   if (mode === 'learner') return new LearnerCourse(level, opts);

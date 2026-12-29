@@ -308,7 +308,7 @@ Each new room keeps the core game (one tap, Bites, the noise meter and swat) but
 
 **The vigil needs care.** The joke must be on Amos and the heat, never on the worshippers or their faith. Show the art and the lines to a few people who attend vigils before release.
 
-**How rooms unlock.** The corridor unlocks at 1,000 total Bites, and each later room at a higher total or a hard mission. Once a second room has finished its unranked launch, Sunday’s Daily Room is always in a non-bedroom room, so everyone gets to try it. Each room loads only when it’s played, about 150–200 KB each, which keeps the first load near today’s 650 KB.
+**How rooms unlock.** The corridor unlocks at 1,000 total Bites (250 from Phase 3), and each later room at a higher total or a hard mission. Once a second room has finished its unranked launch, Sunday’s Daily Room is always in a non-bedroom room, so everyone gets to try it. Each room loads only when it’s played, about 150–200 KB each, which keeps the first load near today’s 650 KB.
 
 **Alternative events to test.** Each room has a second strong event idea. Prototype both and keep whichever gets the bigger laugh.
 

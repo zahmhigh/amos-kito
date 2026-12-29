@@ -12,11 +12,14 @@ import { audio } from './audio.js';
 import { online } from './online.js';
 import { track, sessions } from './track.js';
 import { ASSETS, drawAsset, drawCapOn, boxesOverlap, hasImage } from './sprites.js';
-import { roomStreams, newSeed, seedToText } from './rng.js';
+import { roomStreams, newSeed, seedToText, mulberry32 } from './rng.js';
 import { daily } from './daily.js';
 import { progress, newRoundId, setClock } from './progress.js';
 import { loadOutfits, loadGold, wornList, drawWear, dazedKey } from './outfits.js';
 import { boxInEllipse } from './tricky.js';
+import { teachSpot } from './noise.js';
+import { watchSwat, stepWatch, recapText, closeText } from './recap.js';
+import { Drill } from './drill.js';
 
 const W = CONFIG.WIDTH;
 const H = CONFIG.HEIGHT;
@@ -222,13 +225,21 @@ export class Game {
     this.room = null;          // the round's room: null for the bedroom
     this.landlord = null;      // the corridor's "Landlord don come!" (src/corridor.js)
     this.doorHintSeen = loadFlag(CONFIG.CORRIDOR.LANDLORD.HINT_KEY);
+    // Phase 3
+    this.taught = loadFlag(CONFIG.TEACH.KEY);  // SWAT_TEACH: "Stop tapping!" has shown on this phone
+    this.crashes = { session: -1, n: 0 };      // QUICK_RETRY: crashes this session (since the page opened)
+    this.quick = false;        // this crash gets the short daze
+    this.quickCard = false;    // ...and its card the short Fly again guard
+    this.crashAt = 0;          // when the last crash was, until the next flap (quick_retry)
+    this.drilling = false;     // BUZZ_DRILL: Wake Oga was picked in the Rooms sheet
+    this.drill = null;         // ...and its round (src/drill.js)
     this.resetRound();
     if (this.roomChoice === 'corridor') this.chooseRoom('corridor');
   }
 
   // ---- Phase 2.5: rooms (ROOM_CORRIDOR) ----
 
-  // The corridor opens at 1,000 total Bites (the outfits' total).
+  // The corridor opens at CORRIDOR.UNLOCK_BITES total Bites (the outfits' total).
   roomUnlocked() {
     return !!CONFIG.ROOM_CORRIDOR && progress.on && progress.total() >= CONFIG.CORRIDOR.UNLOCK_BITES;
   }
@@ -273,13 +284,26 @@ export class Game {
   // The Rooms sheet: the bedroom (the normal game) or Chill mode. Either one
   // also leaves a friend's challenge.
   pickBedroom() {
+    this.drilling = false;
     if (this.roomChoice) this.chooseRoom('');
     this.normalGame();
   }
 
   pickChill() {
+    this.drilling = false;
     this.challenge = null;
     this.setChill(true);
+  }
+
+  // BUZZ_DRILL: "Wake Oga" waits on "tap to fly". It stays picked (Fly again
+  // drills again) until Back to the normal game.
+  startDrill() {
+    if (!CONFIG.BUZZ_DRILL || this.recording || this.state !== 'title') return;
+    if (this.roomChoice) this.chooseRoom(''); // Oga sleeps in the bedroom
+    this.forceMode = null;
+    this.drilling = true;
+    this.resetRound();
+    this.state = 'ready';
   }
 
   keepChill(on) {
@@ -295,7 +319,13 @@ export class Game {
     this.roundSeed = this.seedFor(this.roundMode);
     const streams = this.roundSeed === null ? null : roomStreams(this.roundSeed);
     const level = this.isDailyMode() ? (this.learner.on ? this.learner.level : 0) : this.learner.level;
-    this.course = makeCourse(this.roundMode, level, streams ? { rand: streams.course, byGaps: true } : {});
+    const drill = this.roundMode === 'drill';
+    this.course = makeCourse(this.roundMode, level, streams ? { rand: streams.course, byGaps: true }
+      : drill ? { rand: mulberry32(CONFIG.DRILL.SEED) } : {});
+    this.drill = drill ? new Drill() : null;
+    this.watch = null;         // SWAT_RECAP: the swat on now, or the one that killed him (src/recap.js)
+    this.swatSeen = false;     // swat_seen has been sent this round
+    this.teach = null;         // SWAT_TEACH: "Stop tapping!" is up { spot }
     this.mosquito.reset();
     // Phase 2.5: the corridor's obstacles, neighbour and landlord; no window.
     this.room = this.roundMode === 'corridor' && this.corridor ? this.corridor.ROOM : null;
@@ -314,7 +344,7 @@ export class Game {
     this.guide.reset(this.roundMode);
     this.applyCourse();
     this.debugRound = false;   // D, N or W used: never a best or a posted score
-    this.roundId = progress.on && !this.recording ? newRoundId() : null; // Phase 2.3: this round's award key
+    this.roundId = progress.on && !this.recording && !drill ? newRoundId() : null; // Phase 2.3: this round's award key
     this.noted = -1;           // Bites last written to the progress save
     this.woke = false;         // Oga reached "Who dey there?!" this round
     this.quietBites = 0;       // Bites before he first did
@@ -354,6 +384,7 @@ export class Game {
   nextMode() {
     if (this.recording) return 'classic';
     if (this.forceMode) return this.forceMode;
+    if (this.drilling && CONFIG.BUZZ_DRILL) return 'drill';
     if (this.lessonPending()) return 'guided';
     if (this.challenge) return 'challenge'; // a friend's room, from a Beat my round link
     if (this.chill) return 'chill';
@@ -382,6 +413,7 @@ export class Game {
   readyOfficial(rec) {
     if (this.state !== 'title' && this.state !== 'ready' && this.state !== 'gameover') return;
     if (this.ui) this.ui.hideGameOver();
+    this.drilling = false;
     this.dailyRoom = { day: rec.day, room: rec.room, seed: rec.seed };
     this.forceMode = 'daily';
     this.resetRound();
@@ -407,6 +439,7 @@ export class Game {
 
   // Back to the normal game from the Daily Room, a challenge or Chill mode.
   normalGame() {
+    this.drilling = false;
     this.keepChill(false);
     this.challenge = null;
     this.dailyRoom = null;
@@ -516,10 +549,17 @@ export class Game {
       this.run = online.startRun(run);
     }
     track('round_start', undefined, undefined, { mode: this.mode(), first: sessions.first });
+    // quick_retry: ms from the last crash to this flap (up to 100 s, the most the
+    // Worker takes); the label says whether that crash had QUICK_RETRY's timing.
+    if (this.crashAt) {
+      track('quick_retry', Math.min(100000, performance.now() - this.crashAt), this.quick ? 'quick' : 'normal', { mode: this.mode() });
+      this.crashAt = 0;
+    }
     this.flap();
   }
 
   restartLockMs() {
+    if (this.quickCard) return CONFIG.RETRY.LOCK_MS;
     return CONFIG.GAME_FEEL ? CONFIG.FEEL.RESTART_LOCK_MS : CONFIG.RESTART_LOCK_MS;
   }
 
@@ -625,6 +665,7 @@ export class Game {
     // Phase 2.4: dizzy from the spray, flaps are at half strength.
     this.mosquito.flap(this.dizzyT > 0 ? CONFIG.TRICKY.SPRAY.DIZZY_FLAP : 1);
     this.guide.onFlap(this.mosquito);
+    if (this.watch && this.noise.swat && this.noise.swat.phase === 'warning') this.watch.tapped = true;
     audio.flap();
     this.noise.flap(this.mosquito.x, this.mosquito.y); // every flap wakes Oga a little
   }
@@ -671,6 +712,7 @@ export class Game {
     if (this.state !== 'playing' || !this.noise.on || this.noise.swat) return;
     this.debugRound = true; // a debug key: this round sets no best and posts no score
     this.noise.startSwat(this.mosquito.y, true);
+    this.watch = watchSwat(this.noise.swat);
     audio.play('whoosh');
     track('swat_warning');
   }
@@ -706,7 +748,8 @@ export class Game {
         // Phase 2.4: NEPA waits while a tricky obstacle is ahead; no swat
         // starts if its clap could come while Amos passes one.
         this.nepa.hold = this.obstacles.trickyPending();
-        this.noise.hold = this.obstacles.trickyNear(this.obstacles.speed * (CONFIG.SWAT_WARNING_S + CONFIG.SWAT_CLAP_S));
+        // (The Wake Oga drill's only swat is the ear's.)
+        this.noise.hold = !!this.drill || this.obstacles.trickyNear(this.obstacles.speed * (CONFIG.SWAT_WARNING_S + CONFIG.SWAT_CLAP_S));
         // Phase 2.5: the landlord never overlaps NEPA, a swat or a pair.
         if (this.landlord) {
           this.landlord.pre(dt, { quiet: this.nepa.state === 'idle' && !this.noise.swat }, this.obstacles);
@@ -716,11 +759,12 @@ export class Game {
           }
         }
         const bonus = this.nepa.update(dt, this.roundSeed !== null ? this.obstacles.passedCount : this.score);
+        const prevY = m.y;
         m.update(dt, this.nepa.gust()); // gusts move position, not flap speed
         this.obstacles.setBites(this.score); // difficulty ramp
         const passed = this.obstacles.update(dt, m.hitbox.x);
         const landlord = this.landlord ? this.noteLandlord(dt) : 0;
-        this.score += passed + bonus + landlord;
+        if (!this.drill) this.score += passed + bonus + landlord; // the drill has no Bites
         this.nepaBites += bonus;
         if (passed) this.onPassed();
         this.noteTricky(dt);
@@ -730,6 +774,10 @@ export class Game {
         const hit = this.checkHit();
         if (hit && !this.forgive(hit)) {
           this.startDeath(hit);
+          break;
+        }
+        if (this.drill) {
+          this.stepDrill(dt, prevY, ev);
           break;
         }
         if (bonus) this.nepaCount += 1;
@@ -777,13 +825,50 @@ export class Game {
     if (ev.started) {
       audio.play('whoosh');
       track('swat_warning');
+      this.watch = watchSwat(this.noise.swat);
+      if (!this.swatSeen) {
+        this.swatSeen = true;
+        track('swat_seen', this.obstacles.passedCount + 1, undefined, { mode: this.mode() });
+      }
+      // SWAT_TEACH: the player's first real swat, once ever.
+      if (CONFIG.SWAT_TEACH && !this.taught && !this.recording) {
+        this.taught = true;
+        saveFlag(CONFIG.TEACH.KEY);
+        this.teach = { spot: null };
+      }
     }
+    if (this.watch && this.noise.swat) stepWatch(this.watch, this.mosquito.hitbox, this.noise.band());
     if (ev.clap) {
       audio.play('clap');
       this.shake(CONFIG.SWAT_SHAKE_PX, CONFIG.SWAT_SHAKE_S);
     }
-    if (ev.ended) track('swat_dodged'); // the clap closed without him in it
+    if (ev.ended) {
+      if (!this.drill) track('swat_dodged'); // the clap closed without him in it
+      this.watch = null;
+      this.teach = null;
+    }
     return ev;
+  }
+
+  // BUZZ_DRILL: the rest of a playing step, once Amos has hit nothing.
+  stepDrill(dt, prevY, ev) {
+    const D = CONFIG.DRILL;
+    if (ev.ended) {
+      this.drill.dodge();
+      audio.play(D.VOICES.SLAP);
+    }
+    const did = this.drill.step(dt, { obstacles: this.obstacles, m: this.mosquito, prevY, noise: this.noise });
+    if (did === 'touch') {
+      this.noise.startSwat(this.mosquito.y);
+      this.watch = watchSwat(this.noise.swat);
+      audio.play('whoosh');
+    } else if (did === 'tired') audio.play(D.VOICES.TIRED);
+    else if (did === 'done') {
+      this.crashCause = null; // nothing hit him
+      this.crashSmoke = false;
+      this.quick = false;
+      this.enterGameOver();
+    }
   }
 
   // Phase 2.5: the landlord's doors move and slam; returns Bites earned (+3
@@ -981,12 +1066,14 @@ export class Game {
 
   // Awake while NEPA's fan blows, or when the buzzing has him at "Who dey there?!".
   sleeperAwake() {
+    if (this.drill && this.drill.phase === 'slap') return true;
     return this.nepa.isSleeperAwake() || this.noise.awake();
   }
 
   // One-time things a player only needs once: the fan hint the first time
   // NEPA's light comes on, and unlocking the title screen's Daily Room card.
   noteFirsts() {
+    if (this.drill) return; // practice: it never uses up a first
     if (!this.fanHintSeen && this.nepa.state === 'lit') {
       this.fanHintSeen = true;
       this.fanHintT = CONFIG.FAN_HINT_S;
@@ -1059,6 +1146,13 @@ export class Game {
     this.crashSmoke = cause === 'coil' && !!this.hitSmoke; // counted apart in round_end
     this.crashLit = this.nepa.isLit();
     this.crashTop = !!this.hitTop;
+    if (cause === 'swat' && this.watch) this.watch.y = this.mosquito.y; // before the death sequence moves him
+    // QUICK_RETRY: which crash of the session this is, and whether its daze is short.
+    if (this.crashes.session !== sessions.count) this.crashes = { session: sessions.count, n: 0 };
+    this.crashes.n += 1;
+    const R = CONFIG.RETRY;
+    this.quick = !!CONFIG.QUICK_RETRY && !this.recording && R.MODES.includes(this.roundMode) && this.crashes.n >= R.FROM_CRASH;
+    this.crashAt = performance.now();
     this.crispy = cause === 'bat'; // Phase 2.4: burnt, from the spin to the share card
     this.dizzyT = 0;
     this.mosquito.dizzy = 0;
@@ -1093,7 +1187,7 @@ export class Game {
     this.deathT += dt;
     const flash = CONFIG.DEATH_FLASH_MS / 1000;
     const spinEnd = flash + CONFIG.DEATH_SPIN_S;
-    const dazedEnd = spinEnd + CONFIG.DEATH_DAZED_S;
+    const dazedEnd = spinEnd + (this.quick ? CONFIG.RETRY.DAZED_S : CONFIG.DEATH_DAZED_S);
 
     if (this.deathT < flash) return; // frozen mid-flap
 
@@ -1112,8 +1206,14 @@ export class Game {
   enterGameOver() {
     this.state = 'gameover';
     this.gameOverAt = performance.now();
+    this.quickCard = false;
     this.pickGameOverLine(this.crashCause, this.crashLit);
+    if (this.drill) {
+      this.endDrill();
+      return;
+    }
     const ranked = this.ranked();
+    const target = this.closeTarget(); // before this round can become the best
     if (ranked && this.score > this.best) {
       this.best = this.score;
       this.newBest = true;
@@ -1141,6 +1241,8 @@ export class Game {
       this.offer = false;
       this.learnerMove = null;
     }
+    // Fly again listens sooner, unless the card has the offer or the name box on it.
+    this.quickCard = this.quick && !this.offer && !(this.newBest && !online.player);
     const cause = this.crashSmoke ? 'smoke' : this.crashCause;
     const result = {
       room: this.dailyRoom ? this.dailyRoom.room : 0,
@@ -1184,8 +1286,48 @@ export class Game {
         learnerMove: this.learnerMove,
         level: this.learner.level,
         progress: this.progressNews,
+        recap: this.recap(),
+        close: target ? closeText(this.score, target) : '',
       });
     }
+  }
+
+  // SWAT_RECAP: what the clap caught, for the card { text, ...the watch }, or null.
+  recap() {
+    if (!CONFIG.SWAT_RECAP || this.crashCause !== 'swat' || !this.watch) return null;
+    return { ...this.watch, text: recapText(this.watch) };
+  }
+
+  // SO_CLOSE: the score to beat, in normal and challenge rounds; 0 for none.
+  closeTarget() {
+    if (!CONFIG.SO_CLOSE || this.debugRound || this.recording) return 0;
+    if (this.roundMode === 'challenge' && this.challenge) return this.challenge.score;
+    return this.roundMode === 'classic' ? this.best : 0;
+  }
+
+  // BUZZ_DRILL: the drill's own card and counters. Nothing else is kept.
+  endDrill() {
+    const D = CONFIG.DRILL;
+    const before = loadFlag(D.DONE_KEY) ? 1 : 0;
+    const result = this.drill.dodged ? 'dodged' : this.crashCause === 'swat' ? 'caught' : this.crashCause ? 'crashed' : 'skipped';
+    if (result === 'dodged') saveFlag(D.DONE_KEY);
+    track('round_end', 0, undefined, {
+      mode: this.mode(),
+      first: sessions.first,
+      gaps: this.obstacles.passedCount,
+      cause: this.crashSmoke ? 'smoke' : this.crashCause,
+    });
+    track('drill_result', before, result, { mode: this.mode() }); // n: 1 if they had already done it once
+    this.newBest = false;
+    this.offer = false;
+    this.tip = '';
+    this.learnerMove = null;
+    this.progressNews = null;
+    if (!this.ui) return;
+    const [headline, line] = D.CARD[result] || [this.headline(), this.gameOverLine];
+    this.ui.showGameOver({
+      score: 0, best: 0, newBest: false, headline, line, run: null, ranked: false, label: D.LABEL, drill: true, recap: this.recap(),
+    });
   }
 
   // CRASH_TIPS, while the best is under 3: a tip for what he hit in place of
@@ -1290,6 +1432,7 @@ export class Game {
     if (this.roundMode === 'guided' || this.roundMode === 'practice') return CONFIG.GUIDED.LABEL;
     if (this.roundMode === 'learner') return CONFIG.LEARNER.LABEL;
     if (this.roundMode === 'chill') return CONFIG.CHILL.LABEL;
+    if (this.roundMode === 'drill') return CONFIG.DRILL.LABEL;
     if (this.roundMode === 'corridor' && !CONFIG.CORRIDOR.RANKED) return CONFIG.CORRIDOR.LABEL;
     return '';
   }
@@ -1323,10 +1466,11 @@ export class Game {
     }
     this.drawRoom(ctx);
     if (this.noise.on && this.state !== 'title' && this.state !== 'gameover') {
-      this.noise.drawBubble(ctx, this.time); // over the sleeper, behind the obstacles
+      if (!this.drill || this.drill.phase !== 'slap') this.noise.drawBubble(ctx, this.time); // over the sleeper, behind the obstacles
     }
     this.nepa.drawWind(ctx); // behind the obstacles, so it never hides them
     this.obstacles.draw(ctx, { lit: this.nepa.isLit(), sway: this.nepa.clothesSway() });
+    if (this.drill && this.state !== 'gameover') this.drill.drawEar(ctx, this.obstacles); // Phase 3
     if (this.landlord) this.landlord.drawDoors(ctx, this.nepa.isLit()); // Phase 2.5
     if (this.state === 'playing' || this.state === 'ready' || this.state === 'paused') {
       this.guide.drawWorld(ctx, { obstacles: this.obstacles, mosquito: this.mosquito, course: this.course });
@@ -1365,7 +1509,7 @@ export class Game {
       case 'title': if (!covered) this.drawTitle(ctx); break;
       case 'ready': this.drawScore(ctx); this.drawModeTag(ctx); this.drawHint(ctx, 'Tap to fly'); break;
       case 'playing':
-      case 'dying': this.drawScore(ctx); this.drawModeTag(ctx); this.drawNepaHud(ctx); this.drawGuideText(ctx); this.drawPopups(ctx); this.drawWahala(ctx); break;
+      case 'dying': this.drawScore(ctx); this.drawModeTag(ctx); this.drawNepaHud(ctx); this.drawGuideText(ctx); this.drawPopups(ctx); this.drawWahala(ctx); this.drawPhase3(ctx); break;
       case 'paused': this.drawScore(ctx); this.drawModeTag(ctx); this.drawNepaHud(ctx); this.drawPaused(ctx); break;
       case 'gameover': this.drawGameOver(ctx); break;
       default: break;
@@ -1448,7 +1592,9 @@ export class Game {
     // Title screen: the bed sits a little higher, so the bottom buttons never
     // cover him. It eases down as the round starts.
     const lift = (room ? CONFIG.TITLE_BED_LIFT_CORRIDOR : CONFIG.TITLE_BED_LIFT) * this.bedLift ** 2;
-    drawAsset(ctx, sleeperKey, {
+    const art = this.drill && this.drill.sleeperArt();
+    if (art) ctx.drawImage(art, s.x, s.bottom - s.h - lift, s.w, s.h);
+    else drawAsset(ctx, sleeperKey, {
       x: s.x,
       y: s.bottom - h - lift,
       w: s.w,
@@ -1511,7 +1657,28 @@ export class Game {
     }
   }
 
+  // Phase 3: "Stop tapping!" on the first swat, and the drill's words and star.
+  drawPhase3(ctx) {
+    if (this.teach && this.noise.swat && this.state === 'playing') {
+      const T = CONFIG.TEACH;
+      if (!this.teach.spot) {
+        ctx.font = `800 ${T.SIZE}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+        this.teach.spot = teachSpot({
+          band: this.noise.band(), pairs: this.obstacles.pairs, speed: this.obstacles.speed,
+          w: ctx.measureText(T.TEXT).width + 6, h: T.SIZE * 1.2,
+          avoid: this.nepa.bannerT > 0 ? [[188, 280]] : [], // "NEPA Took Light!"
+        });
+      }
+      this.drawText(ctx, T.TEXT, this.teach.spot.x, this.teach.spot.y, T.SIZE, T.COLOR);
+    }
+    if (!this.drill) return;
+    this.drill.drawCheek(ctx);
+    const words = this.state === 'playing' ? this.drill.words(this.obstacles.passedCount) : '';
+    if (words) this.drawText(ctx, words, W / 2, CONFIG.DRILL.HINT_Y, 22, '#ffe08a');
+  }
+
   drawScore(ctx) {
+    if (this.drill) return; // no Bites in the drill
     if (this.pulseT > 0) {
       // GAME_FEEL milestone: the score swells and flashes gold, then settles.
       const p = this.pulseT / CONFIG.FEEL.PULSE_S;

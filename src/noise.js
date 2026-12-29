@@ -16,7 +16,8 @@
 // while playing, so the meter is frozen during the death sequence.
 
 import { CONFIG } from './config.js';
-import { ASSETS, getImage } from './sprites.js';
+import { ASSETS, getImage, drawGhost } from './sprites.js';
+import { drawStar, tiredStars } from './drill.js';
 
 const W = CONFIG.WIDTH;
 const H = CONFIG.HEIGHT;
@@ -29,6 +30,51 @@ const RED = '#ff4d4d';
 function ease(x) {
   const c = Math.min(1, Math.max(0, x));
   return 1 - (1 - c) * (1 - c) * (1 - c);
+}
+
+// SWAT_TEACH: still diagonal stripes, so the band doesn't rely on its colour.
+// Also in the game over card's picture (src/recap.js).
+export function drawStripes(ctx, b, k = 1) {
+  const T = CONFIG.TEACH;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(b.x, b.y, b.w, b.h);
+  ctx.clip();
+  ctx.strokeStyle = `rgba(255,240,220,${T.STRIPE_ALPHA})`;
+  ctx.lineWidth = T.STRIPE_PX * k;
+  ctx.beginPath();
+  for (let x = b.x - b.h; x < b.x + b.w + b.h; x += T.STRIPE_EVERY * k) {
+    ctx.moveTo(x, b.y + b.h + 4);
+    ctx.lineTo(x + b.h + 8, b.y - 4);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Where "Stop tapping!" goes: as near the band as it can be without touching
+// the band, Amos (it sits right of him), Oga's bubble or the opening of any gap
+// that scrolls behind the words while they show. w, h: the words' size.
+// avoid: anything else on screen, as [top, bottom].
+export function teachSpot({ band, pairs, speed, w, h, avoid = [] }) {
+  const T = CONFIG.TEACH;
+  const travel = speed * (CONFIG.SWAT_WARNING_S + CONFIG.SWAT_CLAP_S);
+  const x0 = T.X - w / 2 - T.PAD;
+  const x1 = T.X + w / 2 + T.PAD;
+  const shut = [[band.y, band.y + band.h], ...avoid];
+  const B = CONFIG.BUBBLE;
+  if (x1 > B.x - 60) shut.push([B.y - 14, B.y + 40]);
+  const open = pairs.filter((p) => p.x - travel < x1 && p.x + CONFIG.OBSTACLE_WIDTH > x0).map((p) => [p.gapTop, p.gapBottom]);
+  const mid = band.y + band.h / 2;
+  const clear = (y, list) => list.every(([a, b]) => y + h / 2 + T.PAD <= a || y - h / 2 - T.PAD >= b);
+  let best = null;
+  let fallback = null;
+  for (let y = T.TOP; y <= T.BOTTOM; y += 2) {
+    const far = Math.abs(y - mid);
+    if (!clear(y, shut)) continue;
+    if (fallback === null || far < Math.abs(fallback - mid)) fallback = y;
+    if (clear(y, open) && (best === null || far < Math.abs(best - mid))) best = y;
+  }
+  return { x: T.X, y: best !== null ? best : fallback, clear: best !== null };
 }
 
 export class Noise {
@@ -46,6 +92,7 @@ export class Noise {
   reset() {
     this.enabled = true;
     this.hold = false;          // Phase 2.4: set while Amos is near a tricky obstacle
+    this.tired = 0;             // Phase 3, the Wake Oga drill: seconds left of "Oga don tire" (flaps make no noise)
     this.meter = 0;
     this.peak = 0;              // highest meter level this round (sent with round_end)
     this.sinceFlap = Infinity;
@@ -72,7 +119,7 @@ export class Noise {
 
   // A flap at (x, y): noise, and sound rings from Amos.
   flap(x, y) {
-    if (!this.on) return;
+    if (!this.on || this.tired > 0) return;
     this.meter = Math.min(100, this.meter + CONFIG.NOISE_PER_FLAP);
     this.peak = Math.max(this.peak, this.meter);
     this.sinceFlap = 0;
@@ -135,7 +182,7 @@ export class Noise {
     const half = CONFIG.SWAT_BAND_H / 2;
     const lo = half + CONFIG.HANDS_PALM_Y;
     const hi = H - half - (CONFIG.HANDS_H - CONFIG.HANDS_PALM_Y);
-    this.swat = { c: Math.min(hi, Math.max(lo, y)), t: 0, phase: 'warning', debug };
+    this.swat = { c: Math.min(hi, Math.max(lo, y)), y, t: 0, phase: 'warning', debug }; // y: where Amos was when it locked
   }
 
   clapping() {
@@ -243,6 +290,10 @@ export class Noise {
     ctx.save();
     ctx.fillStyle = `rgba(${rgb},${a})`;
     ctx.fillRect(b.x, b.y, b.w, b.h);
+    if (CONFIG.SWAT_TEACH) {
+      drawStripes(ctx, b);
+      drawGhost(ctx, CONFIG.MOSQUITO_X, s.y, CONFIG.TEACH.GHOST_ALPHA);
+    }
     ctx.fillStyle = `rgba(${rgb},0.9)`;
     ctx.fillRect(b.x, b.y, b.w, 1.5);
     ctx.fillRect(b.x, b.y + b.h - 1.5, b.w, 1.5);
@@ -280,12 +331,13 @@ export class Noise {
     const B = CONFIG.BUBBLE;
     ctx.save();
     ctx.font = `800 12px ${FONT}`;
-    const tw = ctx.measureText(text).width;
+    const tired = this.tired > 0;
+    const tw = tired ? 50 : ctx.measureText(text).width;
     const w = Math.max(44, tw + 16);
     const h = 22;
     let cx = Math.min(B.x, W - 4 - w / 2);
     let cy = B.y;
-    if (st === 'awake') {
+    if (st === 'awake' && !tired) {
       cx += Math.sin(time * 61) * 1.2;
       cy += Math.cos(time * 47) * 1;
     }
@@ -311,7 +363,8 @@ export class Noise {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
-    ctx.fillText(text, cx, cy + 0.5);
+    if (!tired) ctx.fillText(text, cx, cy + 0.5);
+    else for (let i = 0; i < tiredStars(this.tired); i++) drawStar(ctx, cx + (i - 1) * 17, cy, 7, '#ffd23f');
 
     // Slim meter under the bubble.
     const mw = 48;

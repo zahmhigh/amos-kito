@@ -720,6 +720,7 @@ GameAudio.prototype.synths = {
   graduated() {},
   eNoCatchAm() {},
   ogaDonTire() {},
+  naMyselfISlap() {},
   eShockYouAbi() {},
   agamaEyesOnYou() {},
   agamaEyesOnYouShort() {},

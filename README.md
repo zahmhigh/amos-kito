@@ -16,7 +16,7 @@ A one-tap browser game set in a Nigerian bedroom at night. You are **Amos Kito**
 - **Flap gently.** Every flap is noise, and noise wakes the sleeping man. His mood shows in a small bubble above his head: "Zzz", then "Hmm...", then "Who dey there?!" (he opens his eyes). Push him too far and he swats: a band across the room at Amos's height pulses red, the shadow of his two hands slides in to frame it, then the hands clap shut on it. Be out of that band when they meet, or *Dem don slap you!* See [Noise and the swat](#noise-and-the-swat).
 - After your first 20 Bites, the game speeds up and the gaps narrow as your score climbs.
 - **Tricky obstacles** come after 20 Bites: a clothes line that sways, a torn mosquito net, an electric mosquito bat, a wall gecko (agama) and Oga's insecticide spray. Each one warns you first. See [Phase 2.4](#phase-24-tricky-obstacles-after-20-bites-tricky_).
-- **A second room**, the Face-me-I-face-you corridor, opens at 1,000 total Bites (switched off for now; see [Phase 2.5](#phase-25-the-face-me-i-face-you-corridor)).
+- **A second room**, the Face-me-I-face-you corridor, opens at 250 total Bites (unranked; see [Phase 2.5](#phase-25-the-face-me-i-face-you-corridor)).
 - After a crash, tap **Fly again** to restart. It's always in the same spot, so you can tap it without looking. **Share score** sends your score to friends, and **Leaderboard** opens the board.
 - Beat your best and a **New best!** strip appears above your score, with its own **Share score** button (which then replaces the small one next to **Leaderboard**, so there's only ever one).
 - **Leaderboard.** Each time you set a new best without a name, the game asks for one to put on the board. Once you have a name, every new best posts itself. There are two boards: **This week** (starts over every Monday, 12am Lagos time) and **All time**. The trophy on the title screen opens them too.
@@ -84,6 +84,8 @@ src/
   learner.js      Small small mode: who is offered it, moving between its levels
   nepa.js         power event, lighting, fan gusts, wind lines, banners
   noise.js        noise meter, the sleeper's swat, sound rings, sleep bubble
+  recap.js        Phase 3: the swat recap picture and the "so close" line
+  drill.js        Phase 3: Wake Oga, the buzz drill (off)
   sprites.js      asset table, loader, hitboxes, outlines, obstacle cropping
   audio.js        Web Audio: synthesised effects, recorded voice lines, mute
   config.js       every tunable number in one place
@@ -547,11 +549,11 @@ A tap shakes the row, shows "Landlord never open gate. Soon!" and sends `room_te
 
 Once `ROOM_CORRIDOR` is on, the row becomes the way into the room and these two counters stop.
 
-### The room (`ROOM_CORRIDOR`, off)
+### The room (`ROOM_CORRIDOR`)
 
 A second room: the corridor of a face-me-I-face-you house, with a neighbour asleep on his mat. The code is [`src/corridor.js`](src/corridor.js) and its numbers are in `CONFIG.CORRIDOR`. All the art (`assets/rooms/corridor/`) is 2x and drawn at half size.
 
-**Getting in.** The corridor opens at **1,000 total Bites** (the outfits' total). With `ROOM_CORRIDOR` on, its row in the Rooms sheet shows "400 of 1,000 Bites to open"; a tap says how many more Bites are needed. From 1,000 Bites it says "Tap to enter · unranked": a tap loads the room and switches to it ("You dey the corridor"), and another tap goes back to the bedroom. The choice is kept in `amoskito.room`. Nothing of the room loads until it's chosen: its code (`corridor.js`, with its art table and sounds) and its nine pictures (`bg_corridor`, the neighbour asleep and awake, the three obstacles and the three door frames) are fetched on that tap, about 230 KB.
+**Getting in.** The corridor opens at **250 total Bites** (the outfits' total; it was 1,000 until Phase 3). With `ROOM_CORRIDOR` on, its row in the Rooms sheet shows "100 of 250 Bites to open"; a tap says how many more Bites are needed. From 1,000 Bites it says "Tap to enter · unranked": a tap loads the room and switches to it ("You dey the corridor"), and another tap goes back to the bedroom. The choice is kept in `amoskito.room`. Nothing of the room loads until it's chosen: its code (`corridor.js`, with its art table and sounds) and its nine pictures (`bg_corridor`, the neighbour asleep and awake, the three obstacles and the three door frames) are fetched on that tap, about 230 KB.
 
 **Unranked at launch.** A corridor round shows "Corridor · unranked" on its badge. It never sets a best, starts no run token and posts nothing to any board, so the weekly and all-time boards stay bedroom-only. Its Bites still count towards outfits and missions. If it is ranked later (`CORRIDOR.RANKED`), its run token already carries the room: `POST /api/runs` takes `room` (`bedroom` or `corridor`, anything else is refused), the Worker keeps it in the run's new `room` column, and a run started in the corridor can't post a score until the Worker's `RANKED_ROOMS` includes it, whatever mode it claims.
 
@@ -559,7 +561,7 @@ A second room: the corridor of a face-me-I-face-you house, with a neighbour asle
 
 **Obstacles.** The top one is always `obstacle_wrappers` (wrappers pegged on a line, 75x395, its bottom at the gap and the top cut off by the ceiling). The bottom one is, at random, `obstacle_buckets` (a stack of buckets and basins, 75x420) or `obstacle_stove` (a kerosene stove on a stool on a column of blocks, 71x420, treated as one column), the top at the gap and the base running off the floor. Hitboxes cover only the solid parts, with the usual cut corners: the wrappers are 62 px wide; the buckets have a 54 px core, their top rim and each basin's wider rim; the stove is burner, neck, tank, the stool's seat, then legs and blocks. Press **D** to see them.
 
-**"Landlord don come!"** The room's own event, on its own timer: first due 24–34 s into a round, then 40–55 s after each one ends.
+**"Landlord don come!"** The room's own event, on its own timer: first due 14–20 s into a round (24–34 s until Phase 3), then 40–55 s after each one ends.
 
 1. It waits until NEPA is idle and no swat is on, and then holds both off until it's over.
 2. No more pairs are made. The scroll eases down to 180 px/s (or stays slower) and holds there. Once the last pair is passed, three loud knocks. Right after the third (0.72 s, `VOICE_AT_S`), the voice line and the banner "Landlord don come!" start together.
@@ -574,7 +576,7 @@ The knock, creak and slam are synthesised (`knock`, `creak`, `slam`); a recordin
 
 **Score checks.** The Worker's limit for a corridor run allows +3 for each landlord that could have come (the first at 30 s, then one per 45 s: `LANDLORD_BONUS`, `FIRST_LANDLORD_S` and `LANDLORD_EVERY_S` in `SCORE_LIMIT`). Bedroom limits are unchanged.
 
-**Migration.** [`migrations/0008_run_room.sql`](migrations/0008_run_room.sql) only adds a column, `runs.room`. A bedroom run never writes it, so bedroom rounds start and post as before even if the Worker is deployed first; a corridor run can't start until it's applied. Apply it before turning `ROOM_CORRIDOR` on, or before ranking the corridor. Nothing new is kept about players (a run is deleted when it's claimed), so the privacy note doesn't change.
+**Migration.** It must be on the live database before `ROOM_CORRIDOR` goes live. It already is: applied on 21 December 2026. [`migrations/0008_run_room.sql`](migrations/0008_run_room.sql) only adds a column, `runs.room`. A bedroom run never writes it, so bedroom rounds start and post as before even if the Worker is deployed first; a corridor run can't start until it's applied. Apply it before turning `ROOM_CORRIDOR` on, or before ranking the corridor. Nothing new is kept about players (a run is deleted when it's claimed), so the privacy note doesn't change.
 
 ### Tests run (Phase 2.5)
 
@@ -633,6 +635,70 @@ npx wrangler d1 execute amos-kito --remote --command "SELECT COUNT(*) AS phones,
 - **The landlord's line:** once per event, after the third knock, over before the first door, cut by a crash, not loaded in the bedroom.
 - Earlier suites still pass, and the bedroom plays exactly as before.
 
+## Phase 3: the swat explains itself
+
+Every item has its own switch, with its numbers beside it in `src/config.js`. None of them changes gravity, the flap, Amos's hitbox, swat timing, layouts, scoring, `COURSE_VERSION` or the rules version, and all of it is clear with the sound off.
+
+### Release 1 (on)
+
+| Switch | Numbers | What it does |
+|---|---|---|
+| `SWAT_TEACH` | `TEACH` | "Stop tapping!" on the player's first real swat, once ever (`amoskito.swatTaught`). On every swat, still diagonal stripes in the red band and a faint outline of Amos where it locked. Drawing only |
+| `SWAT_RECAP` | `RECAP` | After a swat death, a small picture and one line: "You comot, come go back!" if he left the band and came back, else "You still dey tap." if he tapped during the warning, else "Move before e clap." The picture is left out when the card has no room |
+| `SO_CLOSE` | `CLOSE` | In normal and challenge rounds, 1 to 3 short of the best (or the friend's score): "2 Bites to tie. 3 to beat 18." On a tie: "One more Bite to beat 18." |
+| `QUICK_RETRY` | `RETRY` | From a session's second crash, in normal, corridor and practice rounds: dazed for 0.2 s (not 0.5), and Fly again listens after 350 ms (not 750). Only a press that begins after the guard counts |
+| `ROOM_CORRIDOR` | `CORRIDOR.UNLOCK_BITES`, `LANDLORD.FIRST_S` | The corridor is open, unranked, from 250 total Bites; the landlord first comes after 14–20 s |
+
+**The card's line.** A swat's recap comes first, then so close, then the normal line or tip. Best 1 to 3 is always "close", so new players see that line in place of many crash tips.
+
+**What keeps 750 ms.** Daily results, Daily practice, challenges, and any card with the Small small offer or the name box. On a quick card, Share, the leaderboard and the links also ignore taps until 750 ms. The crash count is per session and kept in memory, so a reload starts again at the first crash.
+
+**"Stop tapping!" sits** right of Amos, as near the band as it can be without touching the band, Oga's bubble or a gap that scrolls past while it shows (`teachSpot` in `src/noise.js`).
+
+### Release 2: Wake Oga, the buzz drill (`BUZZ_DRILL`, off)
+
+Practice for the swat, from a row in the Rooms sheet. Code: `src/drill.js`, and `DrillCourse` in `src/course.js`. Numbers: `DRILL`.
+
+- Six gaps at 160 px/s, the same every time. Gap 4 is 220 px tall with a white ear 58 px above its middle; touching it (18 px, against the path of Amos's body centre) starts the game's own swat. An obstacle hit on the same tick wins. Missing the ear does nothing.
+- Gap 5 is 320 px after the ear, level with gap 4. No NEPA, fan, tricky obstacles or noise swats.
+- If the clap misses, Oga slaps his own cheek ("Na myself I slap?!"), then "Oga don tire": flaps make no noise for 8 s, with stars in his bubble that blink for the last 3 s (with reduced motion they go out one by one). Ordinary gaps carry on until it ends.
+- No Bites, missions, days played, best or leaderboard.
+
+**Final art and voice.** `DRILL.ART.SLAP` and `DRILL.ART.TIRED` take 480x228 pictures lined up with `sleeper_awake.webp`; until then the awake sleeper with a star on his cheek stands in. `AUDIO_FILES.naMyselfISlap` takes the voice line; until then only the words show.
+
+**Trying it.** In the browser console on the game's page, then reload:
+
+```js
+localStorage.setItem('amoskito.testHook', '1');
+localStorage.setItem('amoskito.testFlags', '{"BUZZ_DRILL":true}');
+```
+
+Remove both keys to go back. To launch it, set `BUZZ_DRILL: true`.
+
+### Phase 3, Release 3: waiting for the playtest
+
+Not built. Decide after real players have tried Wake Oga:
+
+- the ear in normal rounds
+- the change to the gecko
+- the change to the opening
+
+### Tests run (Phase 3)
+
+- **Play is unchanged:** 20 calm and 20 frantic autopilot rounds each of normal, Daily and challenge play, against the live game (`a0019dc`), with the new switches off, as shipped, and all on: the same scores, crashes, frame counts and hitboxes in all 360 rounds. With `QUICK_RETRY`, only the crash sequence is 18 frames (0.3 s) shorter, from the second crash.
+- **The drill is fair:** every ear touch by a player tapping every 0.6 s, at every point of the flap cycle, with the real course and hitboxes. Reacting at 0.3 s, all 1,541 could escape both by dropping and by climbing. Another 82 touches were right under gap 4's clothes; 53 of them crash into the clothes, and the same 53 crash with the swat taken away.
+
+| Reaction | Can drop | Can climb | No way out |
+|---|---|---|---|
+| 0 to 0.3 s | 103 of 103 | 103 of 103 | 0 |
+| 0.35 s | 97 | 103 | 0 |
+| 0.4 s | 88 | 103 | 0 |
+| 0.45 s | 77 | 103 | 0 |
+| 0.5 s | 66 | 103 | 0 |
+
+  (A sample of 103 touches at each reaction time, plus all 1,541 at 0.3 s.) "Stop tapping" does not mean hands off for good: a player who never taps again before the clap ends survives in about 80% of cases at 0.3 s, and about 37% at 0 s, because Amos falls and needs a catching tap below the band.
+- **Crowded cards:** a first new best with the name box and a mission or outfit line used to be taller than the card, which clipped the headline and the name box. Now a card that's too full is tightened, then leaves out, in order and only as far as needed: the big score (the new best strip already has it), the breakdown, "Challenge a friend", and the crash line (`fitFull` in `src/ui.js`). Checked at 360x640, 390x844 and 320x568.
+
 ## Loading screen
 
 The logo, "Loading... Amos dey come." and a bar that fills as the images arrive, until the title screen is drawn. Before this, a slow phone saw a blank dark screen until every start-up image was in.
@@ -669,7 +735,7 @@ Amos's buzz copies a real mosquito: a whine at its wingbeat pitch (about 520 Hz)
 
 The `BUZZ_*` values in `config.js` tune all of this. To use a real recording instead, set `AUDIO_FILES.buzzLoop` to a short mosquito clip that loops seamlessly. It keeps the zips, swoops, filtering and volume.
 
-The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`, and for Phase 2.1 `tick`, `chime`, `chimeBig`, `rooster`) replaces the synthesised version. Phase 2.1 adds four voice lines: `shakeBody` ("Shake body!"), `graduated` ("You don graduate!"), `eNoCatchAm` ("E no catch am!") and `ogaDonTire` ("Oga don tire"), which isn't played anywhere yet. A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
+The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`, and for Phase 2.1 `tick`, `chime`, `chimeBig`, `rooster`) replaces the synthesised version. Phase 2.1 adds four voice lines: `shakeBody` ("Shake body!"), `graduated` ("You don graduate!"), `eNoCatchAm` ("E no catch am!") and `ogaDonTire` plays in the Wake Oga drill only ([Phase 3](#release-2-wake-oga-the-buzz-drill-buzz_drill-off)). A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
 
 Phase 2.4 adds three voice lines: `eShockYouAbi` ("E shock you abi?", a bat death), `agamaEyesOnYou` ("Agama eyes on you", a gecko death; `TRICKY.GECKO.VOICE` switches to the shorter take, `agamaEyesOnYouShort`) and `whoSprayThisOne` ("Who spray this one?", once per spray cloud Amos flies into). Its effects are synthesised: the bat's `crackle` warning and `zap` (a bat death plays it in place of the crash thud), the spray's `hiss`, and the gecko's `nod` and `tongue`.
 
@@ -876,6 +942,9 @@ Simple counts of how the game is used, kept in our own Worker and database. No o
 | `room_teaser_tap` | | the room (`corridor`): each tap on that row |
 | `reminder_on` / `reminder_off` | | the daily reminder was turned on or off |
 | `reminder_opened` | | the game was opened from the reminder |
+| `swat_seen` | the gap ahead of Amos (1 for the first) | a round's first real swat started; once a round. Label: none. Carries the mode |
+| `quick_retry` | ms from the crash to the next flap (at most 100,000) | every retry in the same visit. Label: `quick` if that crash had `QUICK_RETRY`'s timing, else `normal`. Carries the new round's mode |
+| `drill_result` | 1 if the player had already dodged the drill's swat in an earlier drill, else 0 | the end of a Wake Oga drill. Label: `skipped` (missed the ear), `dodged`, `caught` or `crashed` (hit something first). A crash after the dodge is still `dodged` |
 
 Ids (missions, cosmetics) may be any short label of lower-case letters, digits and `_`. The game drops any event not in its list (`EVENTS` in `src/track.js`) with a console warning; keep that list and `EVENTS` in the worker in step.
 

@@ -15,6 +15,7 @@ import { getImage } from './sprites.js';
 import { progress } from './progress.js';
 import { ProgressUi } from './wardrobe.js';
 import { mood } from './mood.js';
+import { drawRecap } from './recap.js';
 import { reminders } from './reminders.js';
 import { daily, dailyShareText, storyLine, summaryLine, recapLine, untilText } from './daily.js';
 
@@ -84,6 +85,9 @@ export class Ui {
     }
     $('.practise-note').textContent = D.PRACTISE_NOTE;
     this.card.addEventListener('click', (e) => this.onCardClick(e));
+    // QUICK_RETRY: Fly again counts only a press that began on it after its guard.
+    this.againDown = false;
+    $('#btn-again').addEventListener('pointerdown', (e) => { this.againDown = !e.currentTarget.disabled; });
     $('#post-form').addEventListener('submit', (e) => {
       e.preventDefault();
       this.register();
@@ -209,10 +213,15 @@ export class Ui {
     $('.pp-title', this.rooms).textContent = R.TITLE;
     $('.close', this.rooms).addEventListener('click', () => this.closeSheets());
     $('#open-rooms').addEventListener('click', () => this.openRooms());
-    this.roomRows = { bedroom: $('#room-bedroom'), daily: $('#room-daily'), chill: $('#room-chill'), corridor: $('#room-corridor') };
+    this.roomRows = { bedroom: $('#room-bedroom'), daily: $('#room-daily'), chill: $('#room-chill'), corridor: $('#room-corridor'), drill: $('#room-drill') };
     const rows = this.roomRows;
     rows.daily.hidden = !CONFIG.DAILY_ROOM;
     rows.chill.hidden = !CONFIG.CHILL_MODE;
+    rows.drill.hidden = !CONFIG.BUZZ_DRILL;
+    rows.drill.addEventListener('click', () => {
+      this.closeSheets();
+      this.game.startDrill();
+    });
     rows.corridor.hidden = !(CONFIG.CORRIDOR_TEASER || CONFIG.ROOM_CORRIDOR);
     if (!rows.corridor.hidden) $('.rr-pic', rows.corridor).style.backgroundImage = `url("${T.IMAGE}")`;
     rows.bedroom.addEventListener('click', () => {
@@ -271,6 +280,7 @@ export class Ui {
       const c = this.dailyText();
       set(rows.daily, c.name, '', c.status);
     }
+    if (CONFIG.BUZZ_DRILL) set(rows.drill, CONFIG.DRILL.ROW, CONFIG.DRILL.ROW_SUB, '');
     const T = CONFIG.CORRIDOR_TILE;
     if (!CONFIG.ROOM_CORRIDOR) set(rows.corridor, T.TITLE, '', T.SOON);
     else {
@@ -304,14 +314,14 @@ export class Ui {
     row.classList.add('knock');
   }
 
-  // ROOM_CORRIDOR: locked under 1,000 total Bites; then a tap goes in (or back out).
+  // ROOM_CORRIDOR: locked under CORRIDOR.UNLOCK_BITES total Bites; then a tap goes in (or back out).
   tapCorridor() {
     const C = CONFIG.CORRIDOR;
     const g = this.game;
     if (g.roomLoading) return;
     if (!g.roomUnlocked()) {
       const left = Math.max(1, C.UNLOCK_BITES - (progress.on ? progress.total() : 0));
-      this.toast(C.TILE_LOCKED_TAP.replace('{left}', fmt(left)), 2600);
+      this.toast(C.TILE_LOCKED_TAP.replace('{left}', fmt(left)).replace('{bites}', left === 1 ? 'Bite' : 'Bites'), 2600);
       this.knockCorridor();
       return;
     }
@@ -683,7 +693,8 @@ export class Ui {
   // Daily Room round), challengeResult ("You beat Zamai by 4!"), canChallenge.
   showGameOver({ score, best, newBest, line, headline, run, ranked = true, label = '', tip = false,
     breakdown = '', offer = false, learnerMove = null, level = 0,
-    daily: dailyRound = null, challengeResult = '', canChallenge = false, progress: news = null }) {
+    daily: dailyRound = null, challengeResult = '', canChallenge = false, progress: news = null,
+    recap = null, close = '', drill = false }) {
     this.run = run;
     this.score = score;
     this.label = label;
@@ -765,6 +776,20 @@ export class Ui {
       lineEl.classList.remove('tip');
     }
 
+    // Phase 3: a swat's recap first, then so close, then the lines above.
+    if (recap || close) {
+      lineEl.textContent = recap ? recap.text : close;
+      lineEl.classList.remove('tip');
+    }
+    this.recapPic = !!recap;
+    if (recap) drawRecap($('.recap-pic', card), recap);
+    card.classList.toggle('drill', drill);
+    if (drill) {
+      tag.textContent = label;
+      normalBtn.textContent = CONFIG.DRILL.BACK;
+      normalBtn.hidden = false;
+    }
+
     if (this.prog) this.prog.gameOver(news);
     this.over.hidden = false;
     this.lockButtons();
@@ -794,7 +819,7 @@ export class Ui {
     if (this.moodEl) {
       clearTimeout(this.moodTimer);
       this.moodEl.hidden = true;
-      if (!offer && !grad && !this.game.debugRound && mood.due(this.game.rounds)) {
+      if (!offer && !grad && !drill && !this.game.debugRound && mood.due(this.game.rounds)) {
         this.moodTimer = setTimeout(() => this.askMood(), CONFIG.MOOD.WAIT_S * 1000);
       }
     }
@@ -828,14 +853,23 @@ export class Ui {
     const btns = [$('#btn-again'), ...this.card.querySelectorAll('.offer button, .daily-actions button')];
     for (const b of btns) b.disabled = true;
     clearTimeout(this.lockTimer);
-    const ms = CONFIG.GAME_FEEL ? CONFIG.FEEL.RESTART_LOCK_MS : 350;
-    this.lockTimer = setTimeout(() => { for (const b of btns) b.disabled = false; }, ms);
+    clearTimeout(this.guardTimer);
+    this.againDown = false;
+    const full = CONFIG.GAME_FEEL ? CONFIG.FEEL.RESTART_LOCK_MS : 350;
+    // QUICK_RETRY: Fly again opens early; until the full guard is over, taps on
+    // everything else on the card (Share, the leaderboard, links) do nothing.
+    const quick = this.game.quickCard;
+    this.card.classList.toggle('guard', quick);
+    if (quick) this.guardTimer = setTimeout(() => this.card.classList.remove('guard'), full);
+    this.lockTimer = setTimeout(() => { for (const b of btns) b.disabled = false; }, quick ? CONFIG.RETRY.LOCK_MS : full);
   }
 
   onCardClick(e) {
     const btn = e.target.closest('[data-act]');
     if (!btn || btn.disabled) return;
     const act = btn.dataset.act;
+    // A finger already down when the guard ended isn't a press (e.detail is 0 for a key).
+    if (act === 'again' && CONFIG.QUICK_RETRY && e.detail > 0 && !this.againDown) return;
     clearTimeout(this.moodTimer); // busy with something else: don't ask
     if (act === 'again') this.game.restart();
     else if (act === 'practise') this.game.practiseDaily();
@@ -879,7 +913,16 @@ export class Ui {
   // best keeps the full card.
   fitCard() {
     const card = $('.cal', this.over);
+    // A swat's picture goes on only if everything else still fits.
+    const pic = $('.recap-pic', card);
+    pic.hidden = true;
     this.fitDaily(card);
+    this.fitFull(card);
+    if (this.recapPic && !this.over.hidden) {
+      this.over.style.setProperty('--drop', '0px');
+      pic.hidden = false;
+      if (this.cardSpace() < 8) pic.hidden = true;
+    }
     if (this.over.hidden || card.classList.contains('nb')) {
       this.over.style.setProperty('--drop', '0px');
       return;
@@ -888,6 +931,22 @@ export class Ui {
     const PAD = 24; // paper above and below the content
     const drop = Math.max(0, Math.floor(this.cardSpace() - PAD * 2));
     this.over.style.setProperty('--drop', `${drop}px`);
+  }
+
+  // Any other card with too much on it (a first new best has the name box, and
+  // often an outfit or a mission too): tighten it, then leave out what's said
+  // twice, then the extras. The headline, the new best strip, the outfit or
+  // mission line, the offer and the name box always stay. Runs again when the
+  // name box goes, so what was left out comes back.
+  fitFull(card) {
+    const steps = ['snug', 'cut-score', 'cut-breakdown', 'cut-beat', 'cut-line'];
+    card.classList.remove(...steps);
+    if (this.over.hidden || card.classList.contains('daily')) return;
+    this.over.style.setProperty('--drop', '0px');
+    for (const s of steps) {
+      if (this.cardSpace() >= 4) return;
+      card.classList.add(s);
+    }
   }
 
   // A Daily Room result has the most on it. When it's too much for the card,
@@ -942,6 +1001,7 @@ export class Ui {
     err.textContent = '';
     if (name.length < 2) {
       err.textContent = 'Name must be at least 2 characters';
+      this.fitCard(); // the message adds a line
       input.focus();
       return;
     }
@@ -962,6 +1022,7 @@ export class Ui {
       else this.showPostState('error', `Name saved. Score not posted: ${d.scoreError || 'leaderboard offline'}`);
     } catch (e) {
       err.textContent = e.message;
+      this.fitCard();
     } finally {
       btn.disabled = false;
     }

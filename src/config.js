@@ -219,7 +219,8 @@ export const CONFIG = {
     shakeBody: 'assets/audio/shake_body.mp3',         // "Shake body!" (Small small's free knock)
     graduated: 'assets/audio/you_don_graduate.mp3',   // "You don graduate!" (leaving Small small)
     eNoCatchAm: 'assets/audio/e_no_catch_am.mp3',     // "E no catch am!" (a paid dodge)
-    ogaDonTire: 'assets/audio/oga_don_tire.mp3',      // "Oga don tire" (not used yet: where it plays is still to decide)
+    ogaDonTire: 'assets/audio/oga_don_tire.mp3',      // "Oga don tire" (Phase 3: the Wake Oga drill, after his slap)
+    naMyselfISlap: null,    // FINAL VOICE GOES HERE: "Na myself I slap?!" (the Wake Oga drill). Silent until a file is set; the words show
     // Phase 2.1 effects, synthesised until a file is set.
     tick: null,             // soft tick on clearing a guided gap
     chime: null,            // milestone every 10 Bites (GAME_FEEL)
@@ -723,16 +724,17 @@ export const CONFIG = {
     SHOWN_KEY: 'amoskito.teaserShown', // the session number room_teaser_shown was last sent in
   },
   // The room itself (src/corridor.js). Off until it launches: its row says "Soon".
-  // With it on, the same row opens the room once a player has 1,000 total Bites.
-  ROOM_CORRIDOR: false,
+  // With it on, the same row opens the room once a player has 250 total Bites.
+  // (Phase 3, Release 1 switched it on and lowered the total from 1,000.)
+  ROOM_CORRIDOR: true,
   CORRIDOR: {
-    UNLOCK_BITES: 1000,      // total Bites (COSMETICS' total) that open the gate
+    UNLOCK_BITES: 250,       // total Bites (COSMETICS' total) that open the gate
     RANKED: false,           // unranked at launch: no board, no best; its Bites still count for outfits
     ROOM_KEY: 'amoskito.room', // the room the player picked: 'corridor', or none for the bedroom
     LABEL: 'Corridor · unranked',
     // Its row in the Rooms sheet, once the room is on.
     TILE_LOCKED: '{have} of {need} Bites to open',
-    TILE_LOCKED_TAP: 'Fly {left} more Bites and the gate go open.',
+    TILE_LOCKED_TAP: 'Fly {left} more {bites} and the gate go open.',
     TILE_OPEN: 'Tap to enter · unranked',
     TILE_IN: 'You dey the corridor',
     TILE_IN_SUB: 'Tap to go back to your room',
@@ -744,7 +746,7 @@ export const CONFIG = {
     BOTTOMS: ['obstacle_buckets', 'obstacle_stove'],
     // The signature event, "Landlord don come!", on its own timer.
     LANDLORD: {
-      FIRST_S: [24, 34],     // seconds of play before the first one is due...
+      FIRST_S: [14, 20],     // seconds of play before the first one is due (24-34 until Phase 3)...
       EVERY_S: [40, 55],     // ...and after each one ends, before the next
       MAX_SPEED: 180,        // px/s: the scroll eases down to this, and holds there, through the event
       EASE: 60,              // px/s², how fast the speed eases down to it
@@ -826,6 +828,97 @@ export const CONFIG = {
     BEDROOM: 'Bedroom',
     BEDROOM_SUB: 'The normal game',
     HERE: 'You dey here',
+  },
+
+  // --- Phase 3, Release 1 (README "Phase 3") ---
+  // Each switch works alone, and none of them changes how a round plays.
+
+  // The swat explains itself: "Stop tapping!" on the player's first real swat
+  // (once ever), and on every swat stripes in the red band and a faint outline
+  // of Amos at the height where it locked. Drawing only.
+  SWAT_TEACH: true,
+  TEACH: {
+    TEXT: 'Stop tapping!',
+    SIZE: 24,
+    COLOR: '#ffe08a',
+    X: 238,                  // centre of the words: right of Amos, who stays at x 96
+    TOP: 150,                // never above this (the score, popups and hints are up there)...
+    BOTTOM: 612,             // ...nor below this
+    PAD: 5,                  // px kept clear round the words
+    STRIPE_PX: 7,            // width of a stripe...
+    STRIPE_EVERY: 20,        // ...and from one stripe to the next
+    STRIPE_ALPHA: 0.2,
+    GHOST_ALPHA: 0.55,       // the outline of Amos at the locked height
+    KEY: 'amoskito.swatTaught', // '1' once "Stop tapping!" has shown
+  },
+
+  // A swat death shows what happened: a small picture and one line, in the
+  // game over card's crash-line space.
+  SWAT_RECAP: true,
+  RECAP: {
+    RETURNED: 'You comot, come go back!',  // left the band, then came back into it
+    TAPPED: 'You still dey tap.',          // tapped during the warning
+    STILL: 'Move before e clap.',
+    W: 168,                  // the picture, px
+    H: 62,
+    VIEW: 130,               // px of the room's height it shows, round the band
+  },
+
+  // One to three Bites short of the best (or the friend's score): say so.
+  SO_CLOSE: true,
+  CLOSE: {
+    WITHIN: 3,
+    BEHIND: '{n} {bites} to tie. {m} to beat {target}.',
+    TIED: 'One more Bite to beat {target}.',
+  },
+
+  // Quicker retries from a session's second crash on: a shorter daze, and Fly
+  // again listens sooner. Everything else on the card keeps the full guard.
+  QUICK_RETRY: true,
+  RETRY: {
+    MODES: ['classic', 'corridor', 'practice'], // the guided opening's replay is 'practice'; Daily practice isn't here
+    FROM_CRASH: 2,           // the session's first crash keeps today's timing
+    DAZED_S: 0.2,            // (DEATH_DAZED_S, 0.5)
+    LOCK_MS: 350,            // Fly again (FEEL.RESTART_LOCK_MS, 750)
+  },
+
+  // --- Phase 3, Release 2: "Wake Oga", the buzz drill (src/drill.js). Off until it's tested ---
+  BUZZ_DRILL: false,
+  DRILL: {
+    ROW: 'Wake Oga',
+    ROW_SUB: 'Practice, no score',
+    LABEL: 'Wake Oga · practice',
+    SPEED: 160,
+    GAPS: 6,
+    GAP: 190,                // every gap but the ear's
+    EAR_PAIR: 4,             // the gap with the ear in it...
+    EAR_GAP: 220,            // ...and its height
+    CENTRES: [300, 270, 320, 330, 330, 300], // the middle of gaps 1-6; 5 is level with 4
+    BOTTOMS: ['bedpost', 'coil', 'bedpost', 'bedpost', 'bedpost', 'coil'],
+    SEED: 0x0ca11ed,         // the ordinary gaps after gap 6: the same every time too
+    EAR_UP: 58,              // px from gap 4's middle up to the ear's centre
+    EAR_R: 18,               // px: touched when Amos's body centre passes this close
+    AFTER_EAR: 320,          // px from the ear to the middle of the next gap
+    HINT: 'Fly through the white ear',
+    HINT_Y: 112,
+    SLAP_S: 1.3,             // Oga's slap, before "Oga don tire"
+    SLAP_TEXT: 'Na myself I slap?!',
+    TIRED_TEXT: 'Oga don tire!',
+    TIRED_S: 8,              // flaps make no noise for this long...
+    TIRED_WARN_S: 3,         // ...and the stars blink for the last of it
+    BLINK_HZ: 2.5,
+    // FINAL ART GOES HERE: 480x228 pictures lined up with sleeper_awake.webp.
+    // With null, the awake sleeper with a star on his cheek stands in.
+    ART: { SLAP: null, TIRED: null },
+    CHEEK: { x: 304, y: 540 }, // the stand-in star
+    // FINAL VOICE GOES HERE: names in AUDIO_FILES.
+    VOICES: { SLAP: 'naMyselfISlap', TIRED: 'ogaDonTire' },
+    DONE_KEY: 'amoskito.drillDone', // '1' once the player has made Oga slap himself
+    CARD: {
+      dodged: ['Na myself I slap?!', 'You sabi! Oga don tire.'],
+      skipped: ['Oga still dey sleep', 'Fly through the white ear to wake am.'],
+    },
+    BACK: 'Back to the normal game',
   },
 
   // --- Storage ---

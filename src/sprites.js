@@ -394,6 +394,37 @@ function bakeDim(key, img) {
   litArt[key] = img;
 }
 
+// SWAT_TEACH: just the outline of Amos, hollow, for where a swat locked.
+let ghost = null;
+export function drawGhost(ctx, x, y, alpha, scale = 1) {
+  const a = ASSETS.mosquito;
+  const b = baked.mosquito;
+  const w = a.drawW * scale;
+  const h = a.drawH * scale;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (!b) { // no picture: a plain oval
+    ctx.strokeStyle = '#fff1d0';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, w * 0.36, h * 0.3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (!ghost) {
+    const sil = b.white[0];
+    ghost = makeCanvas(sil.width, sil.height);
+    const g = ghost.getContext('2d');
+    stampRing(g, sil, 1.5 * BAKE_SCALE);
+    g.globalCompositeOperation = 'destination-out';
+    g.drawImage(sil, 0, 0);
+  }
+  const pad = b.pad * scale;
+  ctx.drawImage(ghost, x - w / 2 - pad, y - h / 2 - pad, ghost.width / BAKE_SCALE * scale, ghost.height / BAKE_SCALE * scale);
+  ctx.restore();
+}
+
 const loading = {};
 
 // Load one asset (once). A file that fails to load keeps its coloured-box fallback.

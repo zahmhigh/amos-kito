@@ -177,6 +177,18 @@ canvas {
 }
 .cal .line { font-size: 16px; font-weight: 700; color: var(--ink-soft); }
 .cal .score { line-height: 1; margin-top: 2px; }
+/* Phase 3: a swat death's small picture, above its line. */
+.cal .recap-pic { align-self: center; flex: none; width: 168px; height: 62px; border-radius: 8px; border: 2px solid var(--ink); }
+.cal .recap-pic[hidden] { display: none; }
+/* A card with too much on it (fitFull in src/ui.js), one step at a time. */
+.cal.snug .cal-body { gap: 4px; }
+.cal.snug .headline { font-size: 28px; }
+.cal.nb.cut-score .score { display: none; } /* the new best strip has the same number */
+.cal.cut-breakdown .breakdown, .cal.cut-beat .beat-btn, .cal.cut-line .line { display: none; }
+/* QUICK_RETRY: for the full guard, only Fly again takes taps. */
+.cal.guard .btn:not(#btn-again), .cal.guard .link-btn, .cal.guard .post { pointer-events: none; }
+/* The Wake Oga drill's card: Fly again, and Back to the normal game. */
+.cal.drill .score, .cal.drill .best, .cal.drill .actions .row { display: none; }
 .cal .num { font-size: 56px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
 .cal .unit {
   display: block;

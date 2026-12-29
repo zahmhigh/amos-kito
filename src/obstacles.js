@@ -117,6 +117,7 @@ export class Obstacles {
       this.sameRun = bottomKey === this.lastKey ? this.sameRun + 1 : 1;
       this.lastKey = bottomKey;
     }
+    bottomKey = this.course.bottom(index) || bottomKey; // the Wake Oga drill's set layout
     const pair = {
       x,
       index,
@@ -156,7 +157,7 @@ export class Obstacles {
 
     while (!this.hold && this.nextX < CONFIG.WIDTH + period) {
       this.spawn(this.nextX);
-      this.nextX += period;
+      this.nextX += period + this.course.extraAfter(this.spawned);
     }
 
     for (const p of this.pairs) if (p.kind) tricky.tick(p, dt, this.speed, this.events);

@@ -100,9 +100,11 @@ export const EVENTS = [
   'room_teaser_shown', 'room_teaser_tap',
   // Phase 2.6: the daily reminder.
   'reminder_on', 'reminder_off', 'reminder_opened',
+  // Phase 3: the first swat of a round, retries, and the Wake Oga drill.
+  'swat_seen', 'quick_retry', 'drill_result',
 ];
 
-// Extra fields a counter may carry (round_start and round_end only, for now):
+// Extra fields a counter may carry (round_start and round_end; Phase 3's three carry mode):
 // mode, first (1 in the device's first session, else 0), gaps, cause.
 const EXTRA = ['mode', 'first', 'gaps', 'cause'];
 
