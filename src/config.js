@@ -882,8 +882,8 @@ export const CONFIG = {
     LOCK_MS: 350,            // Fly again (FEEL.RESTART_LOCK_MS, 750)
   },
 
-  // --- Phase 3, Release 2: "Wake Oga", the buzz drill (src/drill.js). Off until it's tested ---
-  BUZZ_DRILL: false,
+  // --- Phase 3, Release 2: "Wake Oga", the buzz drill (src/drill.js) ---
+  BUZZ_DRILL: true,
   DRILL: {
     ROW: 'Wake Oga',
     ROW_SUB: 'Practice, no score',

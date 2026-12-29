@@ -85,7 +85,7 @@ src/
   nepa.js         power event, lighting, fan gusts, wind lines, banners
   noise.js        noise meter, the sleeper's swat, sound rings, sleep bubble
   recap.js        Phase 3: the swat recap picture and the "so close" line
-  drill.js        Phase 3: Wake Oga, the buzz drill (off)
+  drill.js        Phase 3: Wake Oga, the buzz drill
   sprites.js      asset table, loader, hitboxes, outlines, obstacle cropping
   audio.js        Web Audio: synthesised effects, recorded voice lines, mute
   config.js       every tunable number in one place
@@ -655,7 +655,7 @@ Every item has its own switch, with its numbers beside it in `src/config.js`. No
 
 **"Stop tapping!" sits** right of Amos, as near the band as it can be without touching the band, Oga's bubble or a gap that scrolls past while it shows (`teachSpot` in `src/noise.js`).
 
-### Release 2: Wake Oga, the buzz drill (`BUZZ_DRILL`, off)
+### Release 2: Wake Oga, the buzz drill (`BUZZ_DRILL`)
 
 Practice for the swat, from a row in the Rooms sheet. Code: `src/drill.js`, and `DrillCourse` in `src/course.js`. Numbers: `DRILL`.
 
@@ -666,14 +666,7 @@ Practice for the swat, from a row in the Rooms sheet. Code: `src/drill.js`, and 
 
 **Final art and voice.** `DRILL.ART.SLAP` and `DRILL.ART.TIRED` take 480x228 pictures lined up with `sleeper_awake.webp`; until then the awake sleeper with a star on his cheek stands in. `AUDIO_FILES.naMyselfISlap` takes the voice line; until then only the words show.
 
-**Trying it.** In the browser console on the game's page, then reload:
-
-```js
-localStorage.setItem('amoskito.testHook', '1');
-localStorage.setItem('amoskito.testFlags', '{"BUZZ_DRILL":true}');
-```
-
-Remove both keys to go back. To launch it, set `BUZZ_DRILL: true`.
+**Trying it.** Title screen, Rooms, Wake Oga. To hide the row again, set `BUZZ_DRILL: false`.
 
 ### Phase 3, Release 3: waiting for the playtest
 
@@ -735,7 +728,7 @@ Amos's buzz copies a real mosquito: a whine at its wingbeat pitch (about 520 Hz)
 
 The `BUZZ_*` values in `config.js` tune all of this. To use a real recording instead, set `AUDIO_FILES.buzzLoop` to a short mosquito clip that loops seamlessly. It keeps the zips, swoops, filtering and volume.
 
-The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`, and for Phase 2.1 `tick`, `chime`, `chimeBig`, `rooster`) replaces the synthesised version. Phase 2.1 adds four voice lines: `shakeBody` ("Shake body!"), `graduated` ("You don graduate!"), `eNoCatchAm` ("E no catch am!") and `ogaDonTire` plays in the Wake Oga drill only ([Phase 3](#release-2-wake-oga-the-buzz-drill-buzz_drill-off)). A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
+The voice lines are recordings in `assets/audio/`, listed in `AUDIO_FILES` in `config.js`. To add or replace a sound, put the file in `assets/audio/` and set its path there. Setting a path for an effect (`switch`, `bulbBuzz`, `powerCut`, `thud`, `whoosh`, `clap`, and for Phase 2.1 `tick`, `chime`, `chimeBig`, `rooster`) replaces the synthesised version. Phase 2.1 adds four voice lines: `shakeBody` ("Shake body!"), `graduated` ("You don graduate!"), `eNoCatchAm` ("E no catch am!") and `ogaDonTire` plays in the Wake Oga drill only ([Phase 3](#release-2-wake-oga-the-buzz-drill-buzz_drill)). A swat death plays `demDonSlapYou` ("Dem don slap you!") instead of `youNoSeeRoad`. The clap's loudness is `CLAP_VOL`.
 
 Phase 2.4 adds three voice lines: `eShockYouAbi` ("E shock you abi?", a bat death), `agamaEyesOnYou` ("Agama eyes on you", a gecko death; `TRICKY.GECKO.VOICE` switches to the shorter take, `agamaEyesOnYouShort`) and `whoSprayThisOne` ("Who spray this one?", once per spray cloud Amos flies into). Its effects are synthesised: the bat's `crackle` warning and `zap` (a bat death plays it in place of the crash thud), the spray's `hiss`, and the gecko's `nod` and `tongue`.
 
